@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { api } from '../services/api';
 import { useOffline } from '../context/OfflineContext';
+import { useAuth } from '../context/AuthContext';
 import type { Quiz, QuizSubmitResponse } from '../types';
 import { Badge, Card } from '../components/ui';
 
@@ -20,6 +21,7 @@ export const ExamReadyPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const chapterId = Number(searchParams.get('chapterId')) || 1;
   const { isOnline, offlinePacks, queueQuizSubmit } = useOffline();
+  const { user } = useAuth();
 
   const [tab, setTab] = useState<ExamTab>('notes');
   const [notes, setNotes] = useState<Awaited<ReturnType<typeof api.getExamNotes>> | null>(null);
@@ -64,9 +66,8 @@ export const ExamReadyPage: React.FC = () => {
   const downloadNotes = () => {
     if (!notes) return;
     const lines = [
-      `PAATHASETU — EXAM READY ONE-PAGE REVISION NOTES`,
+      `PAATASETHU — EXAM READY ONE-PAGE REVISION NOTES`,
       `Chapter: ${notes.chapter_title}`,
-      `${notes.is_demo ? '[DEMO CONTENT]' : ''}`,
       ``,
       `== ONE-PAGE SUMMARY ==`,
       ...notes.one_page_summary.map((s) => `- ${s}`),
@@ -86,7 +87,7 @@ export const ExamReadyPage: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `PaathaSetu_ExamReady_Ch${chapterId}.txt`;
+    a.download = `PaataSethu_ExamReady_Ch${chapterId}.txt`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -108,6 +109,10 @@ export const ExamReadyPage: React.FC = () => {
     }));
 
     try {
+      if (!user) {
+        setOfflineMsg('Log in to submit and score quizzes.');
+        return;
+      }
       if (!isOnline) {
         await queueQuizSubmit(quiz.id, answerList, elapsed);
         setOfflineMsg('Offline quiz attempt saved locally and queued for sync when you reconnect.');
@@ -136,25 +141,13 @@ export const ExamReadyPage: React.FC = () => {
             <Badge variant="teal" className="bg-teal-500/20 text-teal-100 border-teal-400/30">
               EXAM READY MODE · ENGLISH TERMINOLOGY PRESERVED
             </Badge>
-            {notes?.is_demo && (
-              <Badge variant="amber" className="bg-amber-400/20 text-amber-100 border-amber-300/30">
-                DEMO CONTENT
-              </Badge>
-            )}
           </div>
           <h1 className="text-2xl font-bold">{notes?.chapter_title || 'Exam Ready Revision'}</h1>
           <p className="text-sm text-teal-100 mt-1">
             Retain exact English definitions, symbols, formulas &amp; SI units — reinforced with Telugu explanations.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2 print:hidden">
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white hover:bg-white/20"
-          >
-            Print Sheet
-          </button>
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={downloadNotes}
@@ -214,11 +207,6 @@ export const ExamReadyPage: React.FC = () => {
                   <Card key={idx} className="p-5 space-y-2 border-l-4 border-l-teal-600">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="font-bold text-base text-slate-900">{def.term}</h3>
-                      {def.teacher_approved ? (
-                        <Badge variant="emerald">Approved Glossary</Badge>
-                      ) : (
-                        <Badge variant="amber">Pending Review</Badge>
-                      )}
                     </div>
                     <p className="text-sm text-slate-800">
                       <strong className="text-xs uppercase text-slate-500 mr-1.5">English Definition:</strong>

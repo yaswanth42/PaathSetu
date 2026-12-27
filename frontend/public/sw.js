@@ -1,5 +1,5 @@
-/* PaathaSetu Service Worker v2 — Reliable App Shell + Offline Asset Caching */
-const CACHE_NAME = 'paathasetu-shell-v2';
+/* PaataSethu Service Worker v3 — App Shell + Offline Asset Caching */
+const CACHE_NAME = 'paatasethu-shell-v3';
 const APP_SHELL = [
   '/',
   '/index.html',

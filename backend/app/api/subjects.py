@@ -1,4 +1,4 @@
-"""Subjects, chapters, and public approved glossary routes."""
+"""Subjects, chapters, and glossary routes."""
 from __future__ import annotations
 
 from typing import List
@@ -6,7 +6,7 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import get_optional_user
 from app.database.session import get_db
 from app.models.models import Chapter, Document, GlossaryTerm, Lesson, Quiz, Subject, User
 from app.schemas.schemas import ChapterOut, GlossaryOut, SubjectOut
@@ -15,7 +15,7 @@ router = APIRouter(prefix="/api/subjects", tags=["subjects"])
 
 
 @router.get("", response_model=List[SubjectOut])
-def list_subjects(db: Session = Depends(get_db), _user: User = Depends(get_current_user)):
+def list_subjects(db: Session = Depends(get_db), _user: User | None = Depends(get_optional_user)):
     subjects = db.query(Subject).order_by(Subject.id).all()
     results: List[SubjectOut] = []
     for subj in subjects:
@@ -39,7 +39,7 @@ def list_subjects(db: Session = Depends(get_db), _user: User = Depends(get_curre
 def list_chapters(
     subject_id: int,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    _user: User | None = Depends(get_optional_user),
 ):
     subj = db.query(Subject).filter(Subject.id == subject_id).first()
     if not subj:
@@ -73,10 +73,12 @@ def list_chapters(
 def list_subject_glossary(
     subject_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    _user: User | None = Depends(get_optional_user),
 ):
-    q = db.query(GlossaryTerm).filter(GlossaryTerm.subject_id == subject_id)
-    if current_user.role != "teacher":
-        q = q.filter(GlossaryTerm.status == "approved")
-    terms = q.order_by(GlossaryTerm.status, GlossaryTerm.term_en).all()
+    terms = (
+        db.query(GlossaryTerm)
+        .filter(GlossaryTerm.subject_id == subject_id, GlossaryTerm.status == "approved")
+        .order_by(GlossaryTerm.term_en)
+        .all()
+    )
     return [GlossaryOut.model_validate(t) for t in terms]

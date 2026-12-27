@@ -120,6 +120,10 @@ export const api = {
     request<ExplainSimpleResponse>('/api/tutor/explain-simply', { method: 'POST', body: JSON.stringify(payload) }),
   getTutorHistory: (chapterId?: number) =>
     request<TutorResponse[]>(`/api/tutor/history${chapterId ? `?chapter_id=${chapterId}` : ''}`),
+  deleteTutorHistoryItem: (id: number) =>
+    request<{ deleted: boolean; id: number }>(`/api/tutor/history/${id}`, { method: 'DELETE' }),
+  clearTutorHistory: () =>
+    request<{ cleared: boolean }>('/api/tutor/history', { method: 'DELETE' }),
 
   // Exam Ready
   getExamNotes: (chapterId: number, lessonId?: number) =>
@@ -163,31 +167,4 @@ export const api = {
   }) => request('/api/progress/update', { method: 'POST', body: JSON.stringify(payload) }),
   recordDownload: (payload: { lesson_id: number; chapter_id: number; pack_size_kb: number }) =>
     request('/api/progress/downloads', { method: 'POST', body: JSON.stringify(payload) }),
-
-  // Teacher
-  getTeacherMaterials: () =>
-    request<{
-      documents: DocumentItem[];
-      lessons: { id: number; chapter_id: number; page_number: number; title_en: string; title_te: string; telugu_simple: string; approval_status: string; content_source: string; is_demo: boolean }[];
-    }>('/api/teacher/documents'),
-  submitTeacherReview: (payload: { target_type: 'lesson' | 'document' | 'glossary' | 'tutor_question'; target_id: number; status: 'draft' | 'pending_review' | 'approved' | 'rejected'; notes?: string }) =>
-    request('/api/teacher/reviews', { method: 'POST', body: JSON.stringify(payload) }),
-  getTeacherGlossary: () => request<GlossaryTerm[]>('/api/teacher/glossary'),
-  saveGlossaryTerm: (payload: Partial<GlossaryTerm> & { subject_id: number; term_en: string; explanation_te: string }) =>
-    request<GlossaryTerm>('/api/teacher/glossary', { method: 'POST', body: JSON.stringify(payload) }),
-  getFlaggedQuestions: () =>
-    request<{ id: number; question: string; evidence_status: string; confidence_score: number; flagged_for_teacher: boolean; resolved_by_teacher: boolean; teacher_resolution: string; created_at: string }[]>('/api/teacher/flagged-questions'),
-  resolveFlaggedQuestion: (id: number, resolution_text: string) =>
-    request(`/api/teacher/flagged-questions/${id}/resolve`, { method: 'POST', body: JSON.stringify({ resolution_text }) }),
-  getTeacherAnalytics: () =>
-    request<{
-      students_count: number;
-      lessons_count: number;
-      approved_lessons: number;
-      approved_glossary_terms: number;
-      quiz_attempts_total: number;
-      average_student_quiz_score: number | null;
-      lesson_completions_total: number;
-      unresolved_flagged_questions: number;
-    }>('/api/teacher/analytics'),
 };

@@ -36,8 +36,7 @@ export const DownloadsPage: React.FC = () => {
       </div>
 
       <Card className="p-4 bg-indigo-50/50 border-indigo-200 text-xs text-indigo-900 leading-relaxed">
-        <strong>Offline Limitation Notice:</strong> Previously downloaded lessons, revision notes, and cached quizzes work 100% offline.
-        New AI Tutor LLM generation requests cannot run offline unless an actual local model (e.g., Ollama) is installed on your host machine.
+        <strong>Offline Note:</strong> Downloaded lessons, revision notes, and cached quizzes remain available without internet connectivity. New AI Tutor questions require an active connection.
       </Card>
 
       {offlinePacks.length === 0 ? (
@@ -57,7 +56,7 @@ export const DownloadsPage: React.FC = () => {
             <Card key={pack.lesson_id} className="p-5 flex flex-col justify-between gap-4">
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Badge variant="teal">Saved in IndexedDB</Badge>
+                  <Badge variant="teal">Available Offline</Badge>
                   <span className="text-xs text-slate-500">{pack.size_kb} KB</span>
                 </div>
                 <h3 className="mt-2.5 text-base font-bold text-slate-900">{pack.lesson.title_en}</h3>

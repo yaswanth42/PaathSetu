@@ -1,4 +1,4 @@
-"""PaathaSetu FastAPI application entrypoint."""
+"""PaataSethu FastAPI application entrypoint."""
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
@@ -7,7 +7,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 import logging
 
-from app.api import auth, documents, exam, health, lessons, progress, subjects, teacher, tutor
+from app.api import auth, documents, exam, health, lessons, progress, subjects, tutor
 from app.core.config import get_settings
 from app.database.seed import seed_database
 from app.database.session import Base, SessionLocal, engine
@@ -44,11 +44,10 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(
-    title="PaathaSetu API",
+    title="PaataSethu API",
     description=(
         "Offline-friendly, Telugu-first AI learning companion API. "
-        "Provides Learn Mode, Exam Ready Mode, source-grounded RAG AI Tutor, PDF processing, "
-        "quiz/misconception tracking, and Teacher Workspace."
+        "Provides AI Tutor chat, Learn Mode, Exam Ready Mode, PDF processing, and quizzes."
     ),
     version="1.0.0",
     lifespan=lifespan,
@@ -79,13 +78,12 @@ app.include_router(lessons.router)
 app.include_router(tutor.router)
 app.include_router(exam.router)
 app.include_router(progress.router)
-app.include_router(teacher.router)
 
 
 @app.get("/")
 def root():
     return {
-        "name": "PaathaSetu API",
+        "name": "PaataSethu API",
         "message": "Telugu-first AI learning companion backend is running.",
         "docs": "/docs",
         "health": "/api/health",

@@ -6,7 +6,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, get_optional_user
 from app.database.session import get_db
 from app.models.models import (
     Bookmark,
@@ -23,17 +23,21 @@ from app.services.lesson_generator import generate_lesson_from_page
 router = APIRouter(prefix="/api/lessons", tags=["lessons"])
 
 
-def _serialize_lesson(db: Session, lesson: Lesson, user_id: int) -> LessonOut:
+def _serialize_lesson(db: Session, lesson: Lesson, user_id: Optional[int]) -> LessonOut:
     bookmarked = (
         db.query(Bookmark)
         .filter(Bookmark.user_id == user_id, Bookmark.lesson_id == lesson.id)
         .first()
         is not None
+        if user_id is not None
+        else False
     )
     prog = (
         db.query(StudentProgress)
         .filter(StudentProgress.user_id == user_id, StudentProgress.lesson_id == lesson.id)
         .first()
+        if user_id is not None
+        else None
     )
     return LessonOut(
         id=lesson.id,
@@ -70,13 +74,14 @@ def list_lessons(
     chapter_id: Optional[int] = None,
     bookmarked_only: bool = False,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User | None = Depends(get_optional_user),
 ):
     q = db.query(Lesson)
     if chapter_id is not None:
         q = q.filter(Lesson.chapter_id == chapter_id)
     lessons = q.order_by(Lesson.chapter_id, Lesson.topic_order, Lesson.id).all()
-    items = [_serialize_lesson(db, l, current_user.id) for l in lessons]
+    uid = current_user.id if current_user is not None else None
+    items = [_serialize_lesson(db, l, uid) for l in lessons]
     if bookmarked_only:
         items = [i for i in items if i.is_bookmarked]
     return items
@@ -86,19 +91,19 @@ def list_lessons(
 def get_lesson(
     lesson_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User | None = Depends(get_optional_user),
 ):
     lesson = db.query(Lesson).filter(Lesson.id == lesson_id).first()
     if not lesson:
         raise HTTPException(status_code=404, detail="Lesson not found.")
-    return _serialize_lesson(db, lesson, current_user.id)
+    return _serialize_lesson(db, lesson, current_user.id if current_user is not None else None)
 
 
 @router.post("/generate", response_model=LessonOut, status_code=status.HTTP_201_CREATED)
 def generate_lesson(
     payload: LessonGenerateRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User | None = Depends(get_optional_user),
 ):
     chapter = db.query(Chapter).filter(Chapter.id == payload.chapter_id).first()
     if not chapter:
@@ -139,7 +144,7 @@ def generate_lesson(
         page=page,
         topic_title=payload.topic_title,
     )
-    return _serialize_lesson(db, lesson, current_user.id)
+    return _serialize_lesson(db, lesson, current_user.id if current_user is not None else None)
 
 
 @router.post("/{lesson_id}/bookmark")

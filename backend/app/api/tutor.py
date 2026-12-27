@@ -4,12 +4,12 @@ from __future__ import annotations
 import re
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.ai.llm_provider import LLMProvider
 from app.ai.translation_provider import TranslationProvider
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, get_optional_user
 from app.database.session import get_db
 from app.models.models import Chapter, GlossaryTerm, Lesson, TutorConversation, User
 from app.rag.vector_store import RagRetriever
@@ -25,11 +25,11 @@ router = APIRouter(prefix="/api/tutor", tags=["tutor"])
 
 NOT_FOUND_TE = (
     "ఈ ప్రశ్నకు సంబంధించిన సమాచారం ప్రస్తుతం మీరు ఎంచుకున్న పాఠ్యాంశంలో అందుబాటులో లేదు. "
-    "దయచేసి మీ ఉపాధ్యాయుడిని సంప్రదించండి."
+    "దయచేసి సంబంధిత PDF లేదా నోట్స్ ఫైల్‌ను అప్‌లోడ్ చేయండి లేదా మీ ప్రశ్నను మరో విధంగా అడగండి."
 )
 NOT_FOUND_EN = (
-    "Information related to this question is not currently available in your selected chapter. "
-    "Please consult your teacher."
+    "Information related to this question is not currently available in the selected chapter. "
+    "Please upload a relevant PDF or notes file, or try rephrasing your question."
 )
 
 SIMPLE_ANALOGIES = {
@@ -87,7 +87,7 @@ def _load_approved_glossary(db: Session, chapter_id: Optional[int]) -> tuple[dic
 def ask_tutor(
     payload: TutorAskRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User | None = Depends(get_optional_user),
 ):
     retriever = RagRetriever()
     llm = LLMProvider()
@@ -109,10 +109,30 @@ def ask_tutor(
     evidence_status, best_score = retriever.classify_evidence(passages)
 
     if evidence_status == "not_found":
-        record = TutorConversation(
-            user_id=current_user.id,
-            chapter_id=chapter_id,
-            document_id=payload.document_id,
+        record_id = 0
+        created_at = None
+        if current_user is not None:
+            record = TutorConversation(
+                user_id=current_user.id,
+                chapter_id=chapter_id,
+                document_id=payload.document_id,
+                question=payload.question.strip(),
+                answer_en=NOT_FOUND_EN,
+                answer_te=NOT_FOUND_TE,
+                technical_terms=[],
+                citations=[],
+                evidence_status="not_found",
+                confidence_score=round(best_score, 3),
+                flagged_for_teacher=False,
+                ai_mode=llm.mode,
+            )
+            db.add(record)
+            db.commit()
+            db.refresh(record)
+            record_id = record.id
+            created_at = record.created_at
+        return TutorResponseOut(
+            id=record_id,
             question=payload.question.strip(),
             answer_en=NOT_FOUND_EN,
             answer_te=NOT_FOUND_TE,
@@ -120,27 +140,12 @@ def ask_tutor(
             citations=[],
             evidence_status="not_found",
             confidence_score=round(best_score, 3),
-            flagged_for_teacher=True,
+            flagged_for_teacher=False,
+            needs_teacher_review=False,
             ai_mode=llm.mode,
-        )
-        db.add(record)
-        db.commit()
-        db.refresh(record)
-        return TutorResponseOut(
-            id=record.id,
-            question=record.question,
-            answer_en=record.answer_en,
-            answer_te=record.answer_te,
-            technical_terms=[],
-            citations=[],
-            evidence_status="not_found",
-            confidence_score=record.confidence_score,
-            flagged_for_teacher=True,
-            needs_teacher_review=True,
-            ai_mode=record.ai_mode,
-            chapter_id=record.chapter_id,
-            document_id=record.document_id,
-            created_at=record.created_at,
+            chapter_id=chapter_id,
+            document_id=payload.document_id,
+            created_at=created_at,
         )
 
     combined_source = "\n".join(p["text"] for p in passages[:2])
@@ -182,7 +187,7 @@ def ask_tutor(
         )
         if terms:
             glossary_bullets = "\n".join(
-                f"• {t['term_en']}{' [Teacher Approved]' if t.get('teacher_approved') else ''}: {t['meaning_te']}"
+                f"• {t['term_en']}: {t['meaning_te']}"
                 for t in terms
             )
             answer_te = (
@@ -193,46 +198,49 @@ def ask_tutor(
         else:
             answer_te = (
                 f"పేజీ {top['page_number']} (పేరా {top['paragraph_index']}) ఆధారంగా ఈ అంశం పాఠ్యంలో లభించింది. "
-                "కింది ఆంగ్ల మూల భాగాన్ని పరిశీలించండి. (పూర్తి స్వయంచాలక తెలుగు అనువాదం కోసం LLM లేదా IndicTrans2 ప్రొవైడర్‌ను కనెక్ట్ చేయండి.)"
+                "కింది ఆంగ్ల మూల భాగాన్ని పరిశీలించండి."
             )
         active_mode = "DEMO"
 
-    low_translation_confidence = active_mode == "DEMO" and not any(t.get("teacher_approved") for t in terms)
-    flagged = evidence_status == "partial" or low_translation_confidence
+    resolved_doc_id = citations[0].document_id if citations else payload.document_id
+    record_id = 0
+    created_at = None
+    if current_user is not None:
+        record = TutorConversation(
+            user_id=current_user.id,
+            chapter_id=chapter_id,
+            document_id=resolved_doc_id,
+            question=payload.question.strip(),
+            answer_en=answer_en,
+            answer_te=answer_te,
+            technical_terms=terms,
+            citations=[c.model_dump() for c in citations],
+            evidence_status=evidence_status,
+            confidence_score=round(best_score, 3),
+            flagged_for_teacher=False,
+            ai_mode=active_mode,
+        )
+        db.add(record)
+        db.commit()
+        db.refresh(record)
+        record_id = record.id
+        created_at = record.created_at
 
-    record = TutorConversation(
-        user_id=current_user.id,
-        chapter_id=chapter_id,
-        document_id=citations[0].document_id if citations else payload.document_id,
+    return TutorResponseOut(
+        id=record_id,
         question=payload.question.strip(),
         answer_en=answer_en,
         answer_te=answer_te,
         technical_terms=terms,
-        citations=[c.model_dump() for c in citations],
+        citations=citations,
         evidence_status=evidence_status,
         confidence_score=round(best_score, 3),
-        flagged_for_teacher=flagged,
+        flagged_for_teacher=False,
+        needs_teacher_review=False,
         ai_mode=active_mode,
-    )
-    db.add(record)
-    db.commit()
-    db.refresh(record)
-
-    return TutorResponseOut(
-        id=record.id,
-        question=record.question,
-        answer_en=record.answer_en,
-        answer_te=record.answer_te,
-        technical_terms=terms,
-        citations=citations,
-        evidence_status=record.evidence_status,
-        confidence_score=record.confidence_score,
-        flagged_for_teacher=record.flagged_for_teacher,
-        needs_teacher_review=low_translation_confidence,
-        ai_mode=record.ai_mode,
-        chapter_id=record.chapter_id,
-        document_id=record.document_id,
-        created_at=record.created_at,
+        chapter_id=chapter_id,
+        document_id=resolved_doc_id,
+        created_at=created_at,
     )
 
 
@@ -240,7 +248,7 @@ def ask_tutor(
 def explain_more_simply(
     payload: ExplainSimpleRequest,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    _user: User | None = Depends(get_optional_user),
 ):
     """Return a simplified Telugu explanation, everyday analogy, 3 steps, and one follow-up question."""
     llm = LLMProvider()
@@ -275,8 +283,7 @@ def explain_more_simply(
         )
     else:
         simpler_te = (
-            f"సరళంగా చెప్పాలంటే ({payload.concept_title}): ఈ ఆంగ్ల భావనను ఒక్కొక్క చిన్న దశగా విభజించి చదవండి. "
-            "పూర్తి AI-ఆధారిత సరళ తెలుగు వివరణ కోసం Settings/.env లో LLM/IndicTrans2 కనెక్ట్ చేయవచ్చు."
+            f"సరళంగా చెప్పాలంటే ({payload.concept_title}): ఈ ఆంగ్ల భావనను ఒక్కొక్క చిన్న దశగా విభజించి చదవండి."
         )
 
     raw_sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", source_text) if len(s.strip()) > 12]
@@ -305,7 +312,7 @@ def explain_more_simply(
         follow_up_question_en=fu_en,
         follow_up_question_te=fu_te,
         ai_mode=llm.mode,
-        needs_teacher_review=(llm.mode == "DEMO" and not any(t.get("teacher_approved") for t in terms)),
+        needs_teacher_review=False,
     )
 
 
@@ -318,7 +325,7 @@ def get_tutor_history(
     q = db.query(TutorConversation).filter(TutorConversation.user_id == current_user.id)
     if chapter_id is not None:
         q = q.filter(TutorConversation.chapter_id == chapter_id)
-    records = q.order_by(TutorConversation.created_at.desc()).limit(30).all()
+    records = q.order_by(TutorConversation.created_at.desc()).limit(100).all()
     return [
         TutorResponseOut(
             id=r.id,
@@ -329,10 +336,10 @@ def get_tutor_history(
             citations=[TutorCitation(**c) for c in (r.citations or [])],
             evidence_status=r.evidence_status,
             confidence_score=r.confidence_score,
-            flagged_for_teacher=r.flagged_for_teacher,
-            needs_teacher_review=bool(r.flagged_for_teacher and not r.resolved_by_teacher),
-            teacher_resolution=r.teacher_resolution or "",
-            resolved_by_teacher=bool(r.resolved_by_teacher),
+            flagged_for_teacher=False,
+            needs_teacher_review=False,
+            teacher_resolution="",
+            resolved_by_teacher=False,
             ai_mode=r.ai_mode,
             chapter_id=r.chapter_id,
             document_id=r.document_id,
@@ -340,3 +347,31 @@ def get_tutor_history(
         )
         for r in records
     ]
+
+
+@router.delete("/history/{record_id}")
+def delete_tutor_history_item(
+    record_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    record = (
+        db.query(TutorConversation)
+        .filter(TutorConversation.id == record_id, TutorConversation.user_id == current_user.id)
+        .first()
+    )
+    if not record:
+        raise HTTPException(status_code=404, detail="Chat entry not found.")
+    db.delete(record)
+    db.commit()
+    return {"deleted": True, "id": record_id}
+
+
+@router.delete("/history")
+def clear_tutor_history(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    db.query(TutorConversation).filter(TutorConversation.user_id == current_user.id).delete()
+    db.commit()
+    return {"cleared": True}

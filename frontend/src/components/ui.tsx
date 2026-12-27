@@ -1,5 +1,4 @@
 import React from 'react';
-import { AiMode } from '../types';
 
 export const Badge: React.FC<{
   children: React.ReactNode;
@@ -20,21 +19,6 @@ export const Badge: React.FC<{
     >
       {children}
     </span>
-  );
-};
-
-export const AiModeBadge: React.FC<{ mode: AiMode | string }> = ({ mode }) => {
-  const normalized = (mode || 'DEMO').toUpperCase();
-  const variant = normalized === 'LIVE AI' ? 'emerald' : normalized === 'LOCAL' ? 'teal' : 'amber';
-  return (
-    <Badge variant={variant} className="uppercase tracking-wide">
-      <span
-        className={`h-1.5 w-1.5 rounded-full ${
-          variant === 'emerald' ? 'bg-emerald-500' : variant === 'teal' ? 'bg-teal-500' : 'bg-amber-500'
-        }`}
-      />
-      {normalized} MODE
-    </Badge>
   );
 };
 

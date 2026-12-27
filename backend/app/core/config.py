@@ -19,7 +19,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    APP_NAME: str = "PaathaSetu"
+    APP_NAME: str = "PaataSethu"
     ENVIRONMENT: str = "development"
     SECRET_KEY: str = "paathasetu-dev-secret-change-in-production"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 24 hours for demo pilot convenience

@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, s
 from sqlalchemy.orm import Session
 
 from app.ai.llm_provider import LLMProvider
-from app.api.deps import get_current_user
+from app.api.deps import get_optional_user
 from app.core.config import get_settings
 from app.database.session import get_db
 from app.models.models import Chapter, Document, DocumentPage, User
@@ -31,7 +31,7 @@ async def upload_document(
     title: str = Form(default=""),
     chapter_id: Optional[int] = Form(default=None),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User | None = Depends(get_optional_user),
 ):
     settings = get_settings()
     filename = _safe_filename(file.filename or "upload.pdf")
@@ -74,14 +74,14 @@ async def upload_document(
     llm = LLMProvider()
     doc = Document(
         chapter_id=chapter_id,
-        uploaded_by=current_user.id,
+        uploaded_by=current_user.id if current_user is not None else None,
         title=(title.strip() or Path(filename).stem.replace("_", " ").title())[:200],
         filename=filename,
         file_path=str(saved_path),
         file_size_bytes=len(content),
         processing_status="pending",
         is_demo=False,
-        approval_status="approved" if current_user.role == "teacher" else "pending_review",
+        approval_status="approved",
         ai_mode=llm.mode,
     )
     db.add(doc)
@@ -105,7 +105,7 @@ async def upload_document(
 def list_documents(
     chapter_id: Optional[int] = None,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    _user: User | None = Depends(get_optional_user),
 ):
     q = db.query(Document)
     if chapter_id is not None:
@@ -118,7 +118,7 @@ def list_documents(
 def get_document(
     document_id: int,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    _user: User | None = Depends(get_optional_user),
 ):
     doc = db.query(Document).filter(Document.id == document_id).first()
     if not doc:
@@ -140,7 +140,7 @@ def get_document_page(
     document_id: int,
     page_number: int,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    _user: User | None = Depends(get_optional_user),
 ):
     page = (
         db.query(DocumentPage)

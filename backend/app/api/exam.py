@@ -7,7 +7,7 @@ from typing import Any, Dict, List
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, get_optional_user
 from app.database.session import get_db
 from app.models.models import (
     Chapter,
@@ -43,7 +43,7 @@ def _get_chapter_lessons(db: Session, chapter_id: int, lesson_id: int | None = N
 def get_exam_notes(
     payload: ExamNotesRequest,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    _user: User | None = Depends(get_optional_user),
 ):
     chapter = db.query(Chapter).filter(Chapter.id == payload.chapter_id).first()
     if not chapter:
@@ -83,13 +83,12 @@ def get_exam_notes(
                 seen_symbols.add(key)
                 units.append(u)
 
-    # Ensure teacher-approved glossary terms override auto explanations
+    # Glossary terms enhance definitions without teacher-review badges
     glossary_map = {t.term_en.lower(): t for t in approved_terms}
     for d in definitions:
         match = glossary_map.get(d.get("term", "").lower().split("(")[0].strip())
         if match:
             d["explanation_te"] = match.explanation_te
-            d["teacher_approved"] = True
 
     return {
         "chapter_id": chapter.id,
@@ -108,7 +107,7 @@ def get_exam_notes(
 def get_exam_questions(
     payload: ExamQuestionsRequest,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    _user: User | None = Depends(get_optional_user),
 ):
     lessons = _get_chapter_lessons(db, payload.chapter_id, payload.lesson_id)
     short_qs: List[Dict[str, Any]] = []
@@ -130,7 +129,7 @@ def get_exam_questions(
 def get_or_create_quiz(
     payload: ExamQuizRequest,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    _user: User | None = Depends(get_optional_user),
 ):
     quiz = (
         db.query(Quiz)

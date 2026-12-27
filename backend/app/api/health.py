@@ -40,8 +40,7 @@ def health_check():
             "pdf_extractor": "pymupdf",
         },
         "note": (
-            "Running in DEMO mode with deterministic, source-grounded Engineering Physics data. "
-            "Configure LLM_PROVIDER/LLM_BASE_URL/LLM_API_KEY in .env for LIVE AI or LOCAL Ollama."
+            "Ready with built-in Engineering Physics content."
             if overall_mode == "DEMO"
             else f"Active AI mode: {overall_mode}"
         ),
