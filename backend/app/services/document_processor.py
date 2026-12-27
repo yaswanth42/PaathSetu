@@ -1,4 +1,4 @@
-"""PDF validation, PyMuPDF text extraction, optional Tesseract OCR fallback, and chunk indexing."""
+"""PDF validation, PyMuPDF text extraction, optional Tesseract OCR fallback, and document-aware chunking."""
 from __future__ import annotations
 
 import logging
@@ -7,7 +7,7 @@ import shutil
 from pathlib import Path
 from typing import List, Tuple
 
-import fitz  # PyMuPDF
+import pymupdf
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -15,6 +15,11 @@ from app.models.models import ContentChunk, Document, DocumentPage
 from app.rag.embeddings import EmbeddingProvider
 
 logger = logging.getLogger(__name__)
+
+MAX_PDF_PAGES = 120
+HEADING_PATTERN = re.compile(
+    r"^(?:(?:unit|chapter|section)\s+\d+|\d+\.\d+(?:\.\d+)?\s+[A-Z]|#{1,4}\s+.+|[A-Z][A-Za-z0-9 &,\-/:()]{3,68}:?$)"
+)
 
 
 def is_tesseract_available() -> bool:
@@ -24,7 +29,7 @@ def is_tesseract_available() -> bool:
     return shutil.which("tesseract") is not None
 
 
-def _try_ocr_page(page: fitz.Page) -> Tuple[str, str]:
+def _try_ocr_page(page: pymupdf.Page) -> Tuple[str, str]:
     """Attempt OCR on a scanned PDF page using Tesseract if installed."""
     if not is_tesseract_available():
         return "", "Scanned page detected, but Tesseract OCR is not installed in this environment."
@@ -55,28 +60,89 @@ def _try_ocr_page(page: fitz.Page) -> Tuple[str, str]:
         return "", f"OCR failed gracefully: {exc}"
 
 
-def split_into_chunks(text: str, max_chars: int = 650) -> List[str]:
-    """Split a page into clean paragraph-aligned retrieval chunks preserving formulas."""
-    raw_paragraphs = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
-    chunks: List[str] = []
-    for para in raw_paragraphs:
-        normalized = re.sub(r"[ \t]+", " ", para).strip()
-        if len(normalized) <= max_chars:
-            if len(normalized) >= 15:
-                chunks.append(normalized)
+def _looks_like_heading(line: str) -> bool:
+    stripped = line.strip()
+    if not stripped or len(stripped) > 95 or stripped.endswith("."):
+        return False
+    if re.match(r"^\d+\.\d+(?:\.\d+)?\s+", stripped):
+        return True
+    if re.match(r"^(?:unit|chapter|section)\s+\d+", stripped, re.IGNORECASE):
+        return True
+    if stripped.endswith(":") and len(stripped.split()) <= 8:
+        return True
+    return bool(HEADING_PATTERN.match(stripped) and len(stripped.split()) <= 10 and "=" not in stripped)
+
+
+def _flush_sentence_group(sentences: List[str], heading: str, max_chars: int, out: List[str]) -> None:
+    buf = ""
+    prefix = f"{heading}\n" if heading else ""
+    for s in sentences:
+        candidate = (buf + " " + s).strip() if buf else s
+        if len(prefix) + len(candidate) <= max_chars:
+            buf = candidate
         else:
-            sentences = re.split(r"(?<=[.!?])\s+", normalized)
-            buf = ""
-            for s in sentences:
-                if len(buf) + len(s) + 1 <= max_chars:
-                    buf = (buf + " " + s).strip()
-                else:
-                    if len(buf) >= 15:
-                        chunks.append(buf)
-                    buf = s
             if len(buf) >= 15:
-                chunks.append(buf)
-    return chunks
+                out.append(f"{prefix}{buf}".strip())
+            buf = s
+    if len(buf) >= 15:
+        out.append(f"{prefix}{buf}".strip())
+
+
+def split_into_chunks(text: str, max_chars: int = 680) -> List[str]:
+    """Document-aware chunking preserving section headings, formulas, and paragraph boundaries."""
+    raw_lines = [ln.rstrip() for ln in text.splitlines()]
+    blocks: List[List[str]] = []
+    cur_block: List[str] = []
+    for ln in raw_lines:
+        s = ln.strip()
+        if not s:
+            if cur_block:
+                blocks.append(cur_block)
+                cur_block = []
+            continue
+        if re.match(r"^page\s+\d+\s*$", s, re.IGNORECASE):
+            continue
+        if "PaathaSetu DEMO CONTENT |" in s:
+            continue
+        # Start a fresh block whenever a numbered textbook heading appears mid-page
+        if re.match(r"^\d+\.\d+(?:\.\d+)?\s+[A-Z]", s) and cur_block:
+            blocks.append(cur_block)
+            cur_block = [s]
+        else:
+            cur_block.append(s)
+    if cur_block:
+        blocks.append(cur_block)
+
+    chunks: List[str] = []
+    active_heading = ""
+
+    for block in blocks:
+        if len(block) >= 2 and _looks_like_heading(block[0]):
+            active_heading = block[0].rstrip(":")
+            body_text = " ".join(block[1:])
+            para_heading = active_heading
+        elif len(block) == 1 and _looks_like_heading(block[0]):
+            active_heading = block[0].rstrip(":")
+            continue
+        else:
+            body_text = " ".join(block)
+            para_heading = active_heading
+
+        if para_heading and body_text.lower().startswith(para_heading.lower()):
+            para_heading = ""
+
+        normalized = re.sub(r"[ \t]+", " ", body_text).strip()
+        if len(normalized) < 15:
+            continue
+
+        full_candidate = f"{para_heading}\n{normalized}".strip() if para_heading else normalized
+        if len(full_candidate) <= max_chars:
+            chunks.append(full_candidate)
+        else:
+            sentences = re.split(r"(?<=[.!?])\s+(?=[A-Z0-9\(])", normalized)
+            _flush_sentence_group(sentences, para_heading, max_chars, chunks)
+
+    return [c for c in chunks if len(c.strip()) >= 18]
 
 
 def process_pdf_document(db: Session, document: Document) -> Document:
@@ -95,10 +161,10 @@ def process_pdf_document(db: Session, document: Document) -> Document:
     db.commit()
 
     try:
-        pdf = fitz.open(str(file_path))
+        pdf = pymupdf.open(str(file_path))
     except Exception as exc:
         document.processing_status = "failed"
-        document.error_message = f"Invalid or corrupted PDF file: {exc}"
+        document.error_message = f"Invalid or corrupted PDF file: {str(exc)[:220]}"
         db.commit()
         return document
 
@@ -109,7 +175,15 @@ def process_pdf_document(db: Session, document: Document) -> Document:
             db.commit()
             return document
 
-        # Clear any previous extraction artifacts for idempotent reprocessing
+        if pdf.page_count > MAX_PDF_PAGES:
+            document.processing_status = "failed"
+            document.error_message = (
+                f"PDF has {pdf.page_count} pages, exceeding the pilot limit of {MAX_PDF_PAGES} pages. "
+                "Please upload a single chapter PDF."
+            )
+            db.commit()
+            return document
+
         db.query(DocumentPage).filter(DocumentPage.document_id == document.id).delete()
         db.query(ContentChunk).filter(ContentChunk.document_id == document.id).delete()
         db.flush()
@@ -174,10 +248,10 @@ def process_pdf_document(db: Session, document: Document) -> Document:
                 "No readable text could be extracted from this PDF. "
                 "If it is a scanned document, install Tesseract OCR (eng+tel) and re-upload. "
                 + (" | ".join(warnings[:3]))
-            )
+            )[:600]
         elif warnings:
             document.processing_status = "partial"
-            document.error_message = " | ".join(warnings[:3])
+            document.error_message = " | ".join(warnings[:3])[:600]
         else:
             document.processing_status = "ready"
 
@@ -187,7 +261,7 @@ def process_pdf_document(db: Session, document: Document) -> Document:
     except Exception as exc:
         logger.exception("Failed processing PDF document %s", document.id)
         document.processing_status = "failed"
-        document.error_message = f"Extraction error: {exc}"
+        document.error_message = f"Extraction error: {str(exc)[:220]}"
         db.commit()
         return document
     finally:

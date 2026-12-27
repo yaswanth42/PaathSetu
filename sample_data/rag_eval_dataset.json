@@ -1,0 +1,242 @@
+[
+  {
+    "id": "Q01",
+    "category": "direct",
+    "language": "en",
+    "question": "What is wave motion?",
+    "in_syllabus": true,
+    "expected_pages": [1],
+    "required_keywords": ["disturbance", "energy", "matter"],
+    "expected_formula": null
+  },
+  {
+    "id": "Q02",
+    "category": "direct",
+    "language": "en",
+    "question": "What is the SI unit of frequency?",
+    "in_syllabus": true,
+    "expected_pages": [2],
+    "required_keywords": ["hertz", "hz"],
+    "expected_formula": null
+  },
+  {
+    "id": "Q03",
+    "category": "direct",
+    "language": "en",
+    "question": "Define amplitude of a wave.",
+    "in_syllabus": true,
+    "expected_pages": [2],
+    "required_keywords": ["maximum displacement", "mean"],
+    "expected_formula": null
+  },
+  {
+    "id": "Q04",
+    "category": "direct",
+    "language": "en",
+    "question": "What is the Doppler effect?",
+    "in_syllabus": true,
+    "expected_pages": [4],
+    "required_keywords": ["apparent change", "frequency", "relative motion"],
+    "expected_formula": null
+  },
+  {
+    "id": "Q05",
+    "category": "conceptual",
+    "language": "en",
+    "question": "Why does dropping a stone in a pond create ripples without carrying water across the pond?",
+    "in_syllabus": true,
+    "expected_pages": [1],
+    "required_keywords": ["oscillates", "energy", "pond"],
+    "expected_formula": null
+  },
+  {
+    "id": "Q06",
+    "category": "conceptual",
+    "language": "en",
+    "question": "When does resonance occur in a vibrating system?",
+    "in_syllabus": true,
+    "expected_pages": [3],
+    "required_keywords": ["natural frequency", "amplitude"],
+    "expected_formula": null
+  },
+  {
+    "id": "Q07",
+    "category": "conceptual",
+    "language": "en",
+    "question": "What are nodes and antinodes in a standing wave?",
+    "in_syllabus": true,
+    "expected_pages": [3],
+    "required_keywords": ["nodes", "antinodes", "displacement"],
+    "expected_formula": null
+  },
+  {
+    "id": "Q08",
+    "category": "conceptual",
+    "language": "en",
+    "question": "What happens to the pitch of an ambulance siren as it approaches a listener?",
+    "in_syllabus": true,
+    "expected_pages": [4],
+    "required_keywords": ["ambulance", "pitch", "higher"],
+    "expected_formula": null
+  },
+  {
+    "id": "Q09",
+    "category": "telugu",
+    "language": "te",
+    "question": "తరంగ చలనం అంటే ఏమిటి?",
+    "in_syllabus": true,
+    "expected_pages": [1],
+    "required_keywords": ["wave", "disturbance"],
+    "expected_formula": null
+  },
+  {
+    "id": "Q10",
+    "category": "telugu",
+    "language": "te",
+    "question": "పౌనఃపున్యం యొక్క SI యూనిట్ ఏమిటి?",
+    "in_syllabus": true,
+    "expected_pages": [2],
+    "required_keywords": ["frequency", "hz"],
+    "expected_formula": null
+  },
+  {
+    "id": "Q11",
+    "category": "telugu",
+    "language": "te",
+    "question": "తరంగ వేగం సూత్రం వివరించండి",
+    "in_syllabus": true,
+    "expected_pages": [2, 4],
+    "required_keywords": ["lambda", "frequency"],
+    "expected_formula": "v = f * lambda"
+  },
+  {
+    "id": "Q12",
+    "category": "telugu",
+    "language": "te",
+    "question": "అనునాదం (Resonance) ఎప్పుడు జరుగుతుంది?",
+    "in_syllabus": true,
+    "expected_pages": [3],
+    "required_keywords": ["resonance", "natural frequency"],
+    "expected_formula": null
+  },
+  {
+    "id": "Q13",
+    "category": "english",
+    "language": "en",
+    "question": "State the principle of superposition of waves.",
+    "in_syllabus": true,
+    "expected_pages": [3],
+    "required_keywords": ["resultant displacement", "vector sum"],
+    "expected_formula": "y = y1 + y2"
+  },
+  {
+    "id": "Q14",
+    "category": "english",
+    "language": "en",
+    "question": "What is the formula relating phase difference and path difference?",
+    "in_syllabus": true,
+    "expected_pages": [3, 4],
+    "required_keywords": ["delta_phi", "delta_x"],
+    "expected_formula": "delta_phi"
+  },
+  {
+    "id": "Q15",
+    "category": "english",
+    "language": "en",
+    "question": "Give the speed of electromagnetic waves in vacuum.",
+    "in_syllabus": true,
+    "expected_pages": [1],
+    "required_keywords": ["vacuum", "3"],
+    "expected_formula": "3 × 10^8 m/s"
+  },
+  {
+    "id": "Q16",
+    "category": "numerical",
+    "language": "en",
+    "question": "Calculate wave velocity and time period for frequency 512 Hz and wavelength 0.67 m.",
+    "in_syllabus": true,
+    "expected_pages": [2],
+    "required_keywords": ["512", "0.67", "343.04"],
+    "expected_formula": "v = f * lambda"
+  },
+  {
+    "id": "Q17",
+    "category": "numerical",
+    "language": "en",
+    "question": "What formula is used for apparent frequency in the Doppler effect?",
+    "in_syllabus": true,
+    "expected_pages": [4],
+    "required_keywords": ["f'", "vo", "vs"],
+    "expected_formula": "f' = f * (v + vo) / (v - vs)"
+  },
+  {
+    "id": "Q18",
+    "category": "numerical",
+    "language": "en",
+    "question": "How is time period related to frequency?",
+    "in_syllabus": true,
+    "expected_pages": [2, 4],
+    "required_keywords": ["time period", "1 / f"],
+    "expected_formula": "T = 1 / f"
+  },
+  {
+    "id": "Q19",
+    "category": "comparison",
+    "language": "en",
+    "question": "Compare transverse wave and longitudinal wave.",
+    "in_syllabus": true,
+    "expected_pages": [1],
+    "required_keywords": ["perpendicular", "parallel"],
+    "expected_formula": null
+  },
+  {
+    "id": "Q20",
+    "category": "comparison",
+    "language": "en",
+    "question": "Distinguish between constructive interference and destructive interference.",
+    "in_syllabus": true,
+    "expected_pages": [3],
+    "required_keywords": ["constructive", "destructive"],
+    "expected_formula": null
+  },
+  {
+    "id": "Q21",
+    "category": "out_of_syllabus",
+    "language": "en",
+    "question": "Explain quantum tunneling in semiconductors.",
+    "in_syllabus": false,
+    "expected_pages": [],
+    "required_keywords": [],
+    "expected_formula": null
+  },
+  {
+    "id": "Q22",
+    "category": "out_of_syllabus",
+    "language": "en",
+    "question": "Explain Carnot engine efficiency and entropy in thermodynamics.",
+    "in_syllabus": false,
+    "expected_pages": [],
+    "required_keywords": [],
+    "expected_formula": null
+  },
+  {
+    "id": "Q23",
+    "category": "out_of_syllabus",
+    "language": "te",
+    "question": "మొక్కల్లో కిరణజన్య సంయోగక్రియ (photosynthesis) ఎలా జరుగుతుంది?",
+    "in_syllabus": false,
+    "expected_pages": [],
+    "required_keywords": [],
+    "expected_formula": null
+  },
+  {
+    "id": "Q24",
+    "category": "out_of_syllabus",
+    "language": "en",
+    "question": "Describe database deadlock resolution in operating systems.",
+    "in_syllabus": false,
+    "expected_pages": [],
+    "required_keywords": [],
+    "expected_formula": null
+  }
+]

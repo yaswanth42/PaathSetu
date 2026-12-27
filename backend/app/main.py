@@ -3,15 +3,20 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+import logging
 
 from app.api import auth, documents, exam, health, lessons, progress, subjects, teacher, tutor
 from app.core.config import get_settings
 from app.database.seed import seed_database
 from app.database.session import Base, SessionLocal, engine
 
+logger = logging.getLogger(__name__)
 settings = get_settings()
+
+if settings.ENVIRONMENT.lower() == "production" and "change-in-production" in settings.SECRET_KEY:
+    logger.warning("SECURITY WARNING: Default SECRET_KEY detected in production environment! Set SECRET_KEY in .env.")
 
 
 @asynccontextmanager
@@ -44,6 +49,15 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
 
 app.include_router(health.router)
 app.include_router(auth.router)

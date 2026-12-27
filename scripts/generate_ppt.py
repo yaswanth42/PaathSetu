@@ -353,17 +353,24 @@ def build_deck(output_path: Path):
     s10 = prs.slides.add_slide(blank)
     set_bg(s10, BG_LIGHT)
     add_header(s10, "09 · Working Prototype", "Live 3–5 Minute Demonstration Flow (Zero Paid APIs)", 10)
-    demo_cards = [
-        ("1. Dashboard", "Progress KPIs, subject cards & personalized next step."),
-        ("2. Learn Mode", "Wave Motion in English + Telugu, analogy & TTS audio."),
-        ("3. AI Tutor", "Ask in Telugu → cited PDF page. Ask OOS → refused & flagged."),
-        ("4. Exam Ready", "Notes, formulas, quiz with misconception feedback."),
-        ("5. Offline PWA", "Save lesson pack → go offline → open lesson & quiz."),
-        ("6. Teacher View", "Approve lesson, add glossary term, resolve flagged Q."),
-    ]
-    positions = [(0.7, 1.75), (4.75, 1.75), (8.8, 1.75), (0.7, 4.2), (4.75, 4.2), (8.8, 4.2)]
-    for (title, desc), (lx, ty) in zip(demo_cards, positions):
-        add_card(s10, lx, ty, 3.8, 2.15, title, [desc, "Verified in automated tests & build."], accent=INDIGO if lx != 4.75 else TEAL)
+    add_card(s10, 0.7, 1.7, 5.8, 2.35, "Measured 24-Q RAG Eval (Local TF-IDF / DEMO)", [
+        "Retrieval Hit@1: 95.0% (19/20)  |  Hit@3: 100.0% (20/20)",
+        "Source Keyword Faithfulness: 100.0% (20/20)",
+        "Formula Preservation: 100.0% (7/7)",
+        "Out-of-Syllabus Rejection (EN + TE): 100.0% (4/4)",
+    ], fill_color=TEAL_SOFT, border_color=TEAL, accent=TEAL)
+    add_card(s10, 6.8, 1.7, 5.8, 2.35, "Honest Quality Audit & Verification", [
+        "10/10 backend pytest tests passing (RBAC, PDF, Sync, RAG).",
+        "Security headers, scrypt hashing, MAX_PDF_PAGES=120 guard.",
+        "Single Hit@3 error documented transparently (Q03: amplitude).",
+        "NOT claimed as human pilot scores or live LLM grading.",
+    ], fill_color=INDIGO_SOFT, border_color=INDIGO, accent=INDIGO)
+    add_card(s10, 0.7, 4.35, 11.9, 2.3, "Complete 3–5 Min Live Demonstration Flow", [
+        "1. Dashboard (live KPIs)  →  2. Learn Mode (English + Telugu + Audio + 'Explain More Simply')",
+        "3. AI Tutor (Telugu query → Verified Page Citation; OOS query → Refused & Flagged for Teacher)",
+        "4. Exam Ready (English notes, SI units, Download/Print, Quiz with Telugu Misconception Feedback)",
+        "5. Offline PWA (Save Pack → Offline Refresh → Reopen Lesson)  →  6. Teacher Workspace (Approve & Resolve)",
+    ], accent=SLATE_900)
 
     # ---------- SLIDE 11: PILOT PLAN & METRICS ----------
     s11 = prs.slides.add_slide(blank)
@@ -405,7 +412,7 @@ def build_deck(output_path: Path):
     p1.space_after = Pt(24)
 
     roadmap = [
-        "Working MVP Complete: FastAPI + React PWA + PyMuPDF + Source-Grounded RAG + IndexedDB + Teacher Workspace (8/8 backend tests passing).",
+        "Working MVP Complete: FastAPI + React PWA + PyMuPDF + Source-Grounded RAG + IndexedDB + Teacher Workspace (10/10 backend tests passing).",
         "Near-Term: Connect hosted IndicTrans2 & Telugu-capable OCR (Tesseract eng+tel) with faculty pilot data.",
         "Mid-Term: Expand to Mathematics, Electronics & Mechanical subjects across AP/Telangana colleges.",
         "Long-Term: Support additional Indian regional languages (Tamil, Hindi, Kannada, Marathi) using the same modular provider architecture.",

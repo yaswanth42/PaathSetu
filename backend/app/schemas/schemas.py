@@ -170,8 +170,10 @@ class TutorCitation(BaseModel):
     document_title: str
     page_number: int
     paragraph_index: int
+    heading: str = ""
     snippet: str
     score: float
+    verified: bool = True
 
 
 class TutorResponseOut(BaseModel):
@@ -184,6 +186,7 @@ class TutorResponseOut(BaseModel):
     evidence_status: str  # supported | partial | not_found
     confidence_score: float
     flagged_for_teacher: bool
+    needs_teacher_review: bool = False
     teacher_resolution: str = ""
     resolved_by_teacher: bool = False
     ai_mode: str
@@ -192,6 +195,26 @@ class TutorResponseOut(BaseModel):
     created_at: Optional[datetime] = None
 
     model_config = {"from_attributes": True}
+
+
+class ExplainSimpleRequest(BaseModel):
+    concept_title: str = Field(..., min_length=2, max_length=200)
+    original_english: str = Field(..., min_length=5, max_length=4000)
+    chapter_id: Optional[int] = None
+    lesson_id: Optional[int] = None
+
+
+class ExplainSimpleResponse(BaseModel):
+    concept_title: str
+    simpler_telugu: str
+    preserved_terms: List[Dict[str, Any]] = []
+    real_world_example_en: str
+    real_world_example_te: str
+    step_by_step: List[Dict[str, Any]] = []
+    follow_up_question_en: str
+    follow_up_question_te: str
+    ai_mode: str
+    needs_teacher_review: bool = False
 
 
 # ---------- Exam Ready & Quizzes ----------

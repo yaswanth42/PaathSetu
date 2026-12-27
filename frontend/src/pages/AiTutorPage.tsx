@@ -15,7 +15,7 @@ import { api } from '../services/api';
 import { useOffline } from '../context/OfflineContext';
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition';
 import { useSpeechSynthesis } from '../hooks/useSpeechSynthesis';
-import type { TutorResponse } from '../types';
+import type { ExplainSimpleResponse, TutorResponse } from '../types';
 import { AiModeBadge, Badge, Card } from '../components/ui';
 
 const QUICK_PROMPTS = [
@@ -40,6 +40,24 @@ export const AiTutorPage: React.FC = () => {
   const [voiceLang, setVoiceLang] = useState<'te-IN' | 'en-IN'>('te-IN');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  const [simpleMap, setSimpleMap] = useState<Record<number, ExplainSimpleResponse>>({});
+  const [simpleLoadingId, setSimpleLoadingId] = useState<number | null>(null);
+
+  const handleExplainSimple = async (msg: TutorResponse) => {
+    setSimpleLoadingId(msg.id);
+    try {
+      const res = await api.explainSimply({
+        concept_title: msg.question.slice(0, 120),
+        original_english: msg.answer_en,
+        chapter_id: msg.chapter_id || chapterId,
+      });
+      setSimpleMap((prev) => ({ ...prev, [msg.id]: res }));
+    } catch {
+      setError('Could not load simpler explanation right now.');
+    } finally {
+      setSimpleLoadingId(null);
+    }
+  };
 
   useEffect(() => {
     if (!isOnline) return;
@@ -161,13 +179,25 @@ export const AiTutorPage: React.FC = () => {
                     )}
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => tts.speak(msg.answer_te || msg.answer_en, 'te-IN')}
-                    className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-xs font-medium text-teal-800 hover:bg-teal-100"
-                  >
-                    <Volume2 className="h-3.5 w-3.5" /> Read Aloud
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {msg.evidence_status !== 'not_found' && (
+                      <button
+                        type="button"
+                        disabled={simpleLoadingId === msg.id}
+                        onClick={() => handleExplainSimple(msg)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-800 hover:bg-indigo-100 disabled:opacity-50"
+                      >
+                        {simpleLoadingId === msg.id ? '...' : 'Explain More Simply'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => tts.speak(msg.answer_te || msg.answer_en, 'te-IN')}
+                      className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-xs font-medium text-teal-800 hover:bg-teal-100"
+                    >
+                      <Volume2 className="h-3.5 w-3.5" /> Read Aloud
+                    </button>
+                  </div>
                 </div>
 
                 {/* Telugu Explanation */}
@@ -199,14 +229,29 @@ export const AiTutorPage: React.FC = () => {
                     </div>
                     {msg.citations.map((c, idx) => (
                       <div key={idx} className="rounded-lg bg-slate-50 border border-slate-200 p-2.5 text-xs">
-                        <div className="flex items-center gap-2 font-semibold text-slate-800">
+                        <div className="flex flex-wrap items-center gap-2 font-semibold text-slate-800">
                           <FileText className="h-3.5 w-3.5 text-indigo-600" />
                           <span>{c.document_title}</span>
                           <Badge variant="indigo">Page {c.page_number}, Para {c.paragraph_index}</Badge>
+                          {c.verified !== false && <Badge variant="emerald">Verified</Badge>}
+                          {c.heading && <span className="text-[11px] text-slate-500">{c.heading}</span>}
                         </div>
                         <p className="mt-1 text-slate-600 line-clamp-2">{c.snippet}</p>
                       </div>
                     ))}
+                  </div>
+                )}
+
+                {simpleMap[msg.id] && (
+                  <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-3.5 text-xs space-y-2">
+                    <div className="font-bold text-indigo-900">Simplified Explanation</div>
+                    <p className="text-slate-900 lang-te">{simpleMap[msg.id].simpler_telugu}</p>
+                    <p className="text-amber-950 bg-amber-50 border border-amber-200 rounded-lg p-2 lang-te">
+                      <strong>ఉదాహరణ:</strong> {simpleMap[msg.id].real_world_example_te}
+                    </p>
+                    <div className="text-slate-800 font-medium">
+                      Follow-up: {simpleMap[msg.id].follow_up_question_en}
+                    </div>
                   </div>
                 )}
 
@@ -225,7 +270,7 @@ export const AiTutorPage: React.FC = () => {
       {/* Input Composer + Voice Controls */}
       <Card className="p-4 sticky bottom-20 lg:bottom-4 shadow-card border-indigo-200">
         {error && (
-          <div className="mb-3 rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-700">{error}</div>
+          <div role="alert" aria-live="polite" className="mb-3 rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-700">{error}</div>
         )}
         {voice.error && (
           <div className="mb-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800">{voice.error}</div>

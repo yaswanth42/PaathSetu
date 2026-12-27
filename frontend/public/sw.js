@@ -1,5 +1,5 @@
-/* PaathaSetu Service Worker — App shell caching + offline navigation fallback */
-const CACHE_NAME = 'paathasetu-shell-v1';
+/* PaathaSetu Service Worker v2 — Reliable App Shell + Offline Asset Caching */
+const CACHE_NAME = 'paathasetu-shell-v2';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -27,38 +27,63 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
-  // Never cache mutating API calls or cross-origin auth requests
+  // Never cache API calls or non-GET requests (IndexedDB manages offline lesson data)
   if (request.method !== 'GET' || url.pathname.startsWith('/api/')) {
     return;
   }
 
-  // SPA navigation requests: network first, fallback to cached app shell
+  // SPA navigation requests: network-first, fall back to cached app shell so offline refresh works
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
         .then((res) => {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', clone));
+          if (res && res.status === 200) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', clone));
+          }
           return res;
         })
-        .catch(() => caches.match('/index.html'))
+        .catch(() => caches.match('/index.html').then((r) => r || caches.match('/')))
     );
     return;
   }
 
-  // Static assets: stale-while-revalidate
-  event.respondWith(
-    caches.match(request).then((cached) => {
-      const fetchPromise = fetch(request)
-        .then((res) => {
-          if (res && res.status === 200 && res.type === 'basic') {
-            const clone = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
-          }
-          return res;
-        })
-        .catch(() => cached);
-      return cached || fetchPromise;
-    })
-  );
+  // Same-origin static assets (JS/CSS/SVG/manifest): cache-first with background refresh
+  if (url.origin === self.location.origin) {
+    event.respondWith(
+      caches.match(request).then((cached) => {
+        const networkFetch = fetch(request)
+          .then((res) => {
+            if (res && res.status === 200) {
+              const clone = res.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+            }
+            return res;
+          })
+          .catch(() => cached);
+        return cached || networkFetch;
+      })
+    );
+    return;
+  }
+
+  // Fonts (e.g., Noto Sans Telugu): cache opportunistically for offline readability
+  if (url.hostname.includes('fonts.googleapis.com') || url.hostname.includes('fonts.gstatic.com')) {
+    event.respondWith(
+      caches.match(request).then((cached) => {
+        return (
+          cached ||
+          fetch(request)
+            .then((res) => {
+              if (res && res.status === 200) {
+                const clone = res.clone();
+                caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+              }
+              return res;
+            })
+            .catch(() => cached)
+        );
+      })
+    );
+  }
 });

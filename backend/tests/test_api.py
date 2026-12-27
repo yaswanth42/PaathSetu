@@ -6,7 +6,7 @@ import os
 import sys
 from pathlib import Path
 
-import fitz
+import pymupdf
 import pytest
 from fastapi.testclient import TestClient
 
@@ -141,7 +141,7 @@ def test_pdf_upload_extraction_and_invalid_handling(client: TestClient):
     assert bad_pdf.status_code == 400
 
     # Upload real generated 1-page PDF
-    doc = fitz.open()
+    doc = pymupdf.open()
     page = doc.new_page()
     page.insert_text(
         (50, 80),
@@ -224,6 +224,52 @@ def test_progress_and_bookmark(client: TestClient):
     prog = client.get("/api/progress", headers=headers)
     assert prog.status_code == 200
     assert prog.json()["completed_lessons"] >= 1
+
+
+def test_explain_more_simply_and_security_headers(client: TestClient):
+    headers = _auth_header(client, DEMO_STUDENT_EMAIL, DEMO_STUDENT_PASSWORD)
+    h = client.get("/api/health")
+    assert h.headers.get("x-content-type-options") == "nosniff"
+    assert h.headers.get("x-frame-options") == "DENY"
+
+    res = client.post(
+        "/api/tutor/explain-simply",
+        headers=headers,
+        json={
+            "concept_title": "Wave Motion",
+            "original_english": "Wave motion is the propagation of a disturbance transferring energy without net matter transport.",
+            "chapter_id": 1,
+            "lesson_id": 1,
+        },
+    )
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["simpler_telugu"]
+    assert body["real_world_example_te"]
+    assert len(body["step_by_step"]) >= 1
+    assert body["follow_up_question_en"]
+
+
+def test_telugu_oos_rejection_and_progress_integrity(client: TestClient):
+    headers = _auth_header(client, DEMO_STUDENT_EMAIL, DEMO_STUDENT_PASSWORD)
+    oos = client.post(
+        "/api/tutor/ask",
+        headers=headers,
+        json={"question": "మొక్కల్లో కిరణజన్య సంయోగక్రియ (photosynthesis) ఎలా జరుగుతుంది?", "chapter_id": 1},
+    )
+    assert oos.status_code == 200
+    assert oos.json()["evidence_status"] == "not_found"
+    assert oos.json()["flagged_for_teacher"] is True
+    assert oos.json()["citations"] == []
+
+    # Client sends bogus chapter_id=999 -> backend must enforce authoritative lesson.chapter_id (1)
+    upd = client.post(
+        "/api/progress/update",
+        headers=headers,
+        json={"chapter_id": 999, "lesson_id": 1, "status": "in_progress", "completion_percent": 75, "time_spent_seconds": 30, "last_mode": "learn"},
+    )
+    assert upd.status_code == 200
+    assert upd.json()["lesson_id"] == 1
 
 
 def test_teacher_workspace_rbac_glossary_and_flagged_resolution(client: TestClient):

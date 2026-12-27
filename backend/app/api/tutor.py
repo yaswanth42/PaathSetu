@@ -1,18 +1,25 @@
-"""Source-grounded RAG AI Tutor endpoints."""
+"""Source-grounded RAG AI Tutor & contextual 'Explain More Simply' endpoints."""
 from __future__ import annotations
 
+import re
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.ai.llm_provider import LLMProvider
 from app.ai.translation_provider import TranslationProvider
 from app.api.deps import get_current_user
 from app.database.session import get_db
-from app.models.models import Chapter, GlossaryTerm, TutorConversation, User
+from app.models.models import Chapter, GlossaryTerm, Lesson, TutorConversation, User
 from app.rag.vector_store import RagRetriever
-from app.schemas.schemas import TutorAskRequest, TutorCitation, TutorResponseOut
+from app.schemas.schemas import (
+    ExplainSimpleRequest,
+    ExplainSimpleResponse,
+    TutorAskRequest,
+    TutorCitation,
+    TutorResponseOut,
+)
 
 router = APIRouter(prefix="/api/tutor", tags=["tutor"])
 
@@ -24,6 +31,56 @@ NOT_FOUND_EN = (
     "Information related to this question is not currently available in your selected chapter. "
     "Please consult your teacher."
 )
+
+SIMPLE_ANALOGIES = {
+    "wave motion": (
+        "Imagine dropping a pebble into calm water: the circular ripple reaches the bank while a floating leaf stays in place.",
+        "నిశ్శబ్దమైన నీటిలో చిన్న రాయి వేస్తే అల ఒడ్డుకు వెళ్తుంది కానీ ఆకు అక్కడే పైకీ కిందకీ ఊగుతుంది — అలాగే తరంగం శక్తిని మాత్రమే ముందుకు తీసుకెళ్తుంది.",
+        "Does the water itself travel all the way across the pond?",
+        "నీటి కణాలు నిజంగా చెరువు అవతలి ఒడ్డుకు ప్రయాణిస్తాయా?",
+    ),
+    "frequency": (
+        "Count how many buses pass your bus stop in one minute — oscillations per second is Frequency (Hz).",
+        "మీ ముందు ఒక సెకనులో ఎన్ని అలలు (లేదా బస్సులు) వెళుతున్నాయో చెప్పే సంఖ్యే Frequency (Hz).",
+        "If 10 waves pass a point in 2 seconds, what is the frequency in Hz?",
+        "2 సెకన్లలో 10 అలలు వెళితే పౌనఃపున్యం (Frequency) ఎన్ని Hz అవుతుంది?",
+    ),
+    "wavelength": (
+        "Think of the gap between two consecutive speed breakers on a road — that crest-to-crest distance is Wavelength (λ).",
+        "రోడ్డుపై వరుసగా ఉన్న రెండు స్పీడ్ బ్రేకర్ల మధ్య దూరం లాగా, రెండు వరుస శృంగాల మధ్య దూరాన్ని Wavelength (λ) అంటారు.",
+        "What SI unit do we use to measure Wavelength?",
+        "Wavelength (λ) ను ఏ SI యూనిట్‌లో కొలుస్తారు?",
+    ),
+    "superposition": (
+        "When two ripples meet at the center of a bucket, they momentarily combine into one taller ripple (crest + crest).",
+        "ఒక బకెట్ నీటిలో రెండు వైపుల నుండి వచ్చిన అలలు మధ్యలో కలిసినప్పుడు ఒక్క క్షణం పెద్ద అలగా మారుతాయి — ఇదే Superposition.",
+        "What happens when a crest meets an equal-sized trough?",
+        "ఒక శిఖరం (crest) మరియు సమానమైన లోయ (trough) కలిస్తే ఏమవుతుంది?",
+    ),
+    "doppler": (
+        "Notice how a passing train horn sounds sharp as it approaches and deeper right after it crosses you.",
+        "ట్రైన్ లేదా అంబులెన్స్ దగ్గరకు వస్తున్నప్పుడు శబ్దం సన్నగా, దాటి వెళ్ళాక బొంగురుగా వినిపించడమే Doppler Effect.",
+        "Does the actual horn frequency of the ambulance change?",
+        "అంబులెన్స్ హారన్ యొక్క అసలు పౌనఃపున్యం నిజంగా మారుతుందా?",
+    ),
+}
+
+
+def _load_approved_glossary(db: Session, chapter_id: Optional[int]) -> tuple[dict[str, str], list[dict[str, str]]]:
+    if not chapter_id:
+        return {}, []
+    chapter = db.query(Chapter).filter(Chapter.id == chapter_id).first()
+    if not chapter:
+        return {}, []
+    approved_terms = (
+        db.query(GlossaryTerm)
+        .filter(GlossaryTerm.subject_id == chapter.subject_id, GlossaryTerm.status == "approved")
+        .all()
+    )
+    return (
+        {t.term_en: t.explanation_te for t in approved_terms},
+        [{"term_en": t.term_en, "explanation_te": t.explanation_te} for t in approved_terms],
+    )
 
 
 @router.post("/ask", response_model=TutorResponseOut)
@@ -41,21 +98,7 @@ def ask_tutor(
         first_ch = db.query(Chapter).order_by(Chapter.id).first()
         chapter_id = first_ch.id if first_ch else None
 
-    # Fetch teacher-approved glossary for subject priority
-    teacher_glossary_dict: dict[str, str] = {}
-    glossary_for_prompt: list[dict[str, str]] = []
-    if chapter_id:
-        chapter = db.query(Chapter).filter(Chapter.id == chapter_id).first()
-        if chapter:
-            approved_terms = (
-                db.query(GlossaryTerm)
-                .filter(GlossaryTerm.subject_id == chapter.subject_id, GlossaryTerm.status == "approved")
-                .all()
-            )
-            teacher_glossary_dict = {t.term_en: t.explanation_te for t in approved_terms}
-            glossary_for_prompt = [
-                {"term_en": t.term_en, "explanation_te": t.explanation_te} for t in approved_terms
-            ]
+    teacher_glossary_dict, glossary_for_prompt = _load_approved_glossary(db, chapter_id)
 
     passages = retriever.retrieve(
         db=db,
@@ -93,15 +136,15 @@ def ask_tutor(
             evidence_status="not_found",
             confidence_score=record.confidence_score,
             flagged_for_teacher=True,
+            needs_teacher_review=True,
             ai_mode=record.ai_mode,
             chapter_id=record.chapter_id,
             document_id=record.document_id,
             created_at=record.created_at,
         )
 
-    # Extract matching technical terms (prioritizing teacher-approved glossary)
     combined_source = "\n".join(p["text"] for p in passages[:2])
-    terms = translator.extract_matching_terms(payload.question + " " + combined_source, teacher_glossary_dict)[:5]
+    terms = translator.extract_matching_terms(payload.question + " " + combined_source, teacher_glossary_dict)[:6]
 
     citations = [
         TutorCitation(
@@ -109,13 +152,15 @@ def ask_tutor(
             document_title=p["document_title"],
             page_number=p["page_number"],
             paragraph_index=p["paragraph_index"],
+            heading=p.get("heading", ""),
             snippet=p["snippet"],
             score=p["score"],
+            verified=bool(p.get("verified", True)),
         )
         for p in passages[:3]
+        if p.get("verified", True)
     ]
 
-    # Try live/local LLM if configured, otherwise deterministic source-grounded response
     llm_result = llm.generate_tutor_answer(
         question=payload.question,
         passages=passages[:3],
@@ -130,8 +175,9 @@ def ask_tutor(
         active_mode = llm_result.get("ai_mode", llm.mode)
     else:
         top = passages[0]
+        heading_note = f" — {top['heading']}" if top.get("heading") else ""
         answer_en = (
-            f"Based on {top['document_title']} (Page {top['page_number']}, Paragraph {top['paragraph_index']}):\n\n"
+            f"Based on {top['document_title']} (Page {top['page_number']}, Paragraph {top['paragraph_index']}{heading_note}):\n\n"
             f"{top['snippet']}"
         )
         if terms:
@@ -142,16 +188,18 @@ def ask_tutor(
             answer_te = (
                 f"మీరు అడిగిన ప్రశ్నకు ఎంచుకున్న పాఠ్యపుస్తకంలోని పేజీ {top['page_number']} ఆధారంగా సమాధానం:\n\n"
                 f"{glossary_bullets}\n\n"
-                "పరీక్షా సూచన: పై ఆంగ్ల సాంకేతిక పదాలను (English terms) మరియు సూత్రాలను సరిగ్గా గుర్తుంచుకోండి."
+                "పరీక్షా సూచన: పై ఆంగ్ల సాంకేతిక పదాలను (English terms), సూత్రాలను మరియు SI యూనిట్లను మార్చకుండా గుర్తుంచుకోండి."
             )
         else:
             answer_te = (
                 f"పేజీ {top['page_number']} (పేరా {top['paragraph_index']}) ఆధారంగా ఈ అంశం పాఠ్యంలో లభించింది. "
-                "కింది ఆంగ్ల మూల భాగాన్ని పరిశీలించండి. (పూర్తి స్వయంచాలక తెలుగు వివరణ కోసం LLM లేదా IndicTrans2 ప్రొవైడర్‌ను కనెక్ట్ చేయండి.)"
+                "కింది ఆంగ్ల మూల భాగాన్ని పరిశీలించండి. (పూర్తి స్వయంచాలక తెలుగు అనువాదం కోసం LLM లేదా IndicTrans2 ప్రొవైడర్‌ను కనెక్ట్ చేయండి.)"
             )
         active_mode = "DEMO"
 
-    flagged = evidence_status == "partial"
+    low_translation_confidence = active_mode == "DEMO" and not any(t.get("teacher_approved") for t in terms)
+    flagged = evidence_status == "partial" or low_translation_confidence
+
     record = TutorConversation(
         user_id=current_user.id,
         chapter_id=chapter_id,
@@ -180,10 +228,84 @@ def ask_tutor(
         evidence_status=record.evidence_status,
         confidence_score=record.confidence_score,
         flagged_for_teacher=record.flagged_for_teacher,
+        needs_teacher_review=low_translation_confidence,
         ai_mode=record.ai_mode,
         chapter_id=record.chapter_id,
         document_id=record.document_id,
         created_at=record.created_at,
+    )
+
+
+@router.post("/explain-simply", response_model=ExplainSimpleResponse)
+def explain_more_simply(
+    payload: ExplainSimpleRequest,
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    """Return a simplified Telugu explanation, everyday analogy, 3 steps, and one follow-up question."""
+    llm = LLMProvider()
+    translator = TranslationProvider()
+    teacher_glossary_dict, _ = _load_approved_glossary(db, payload.chapter_id)
+
+    lesson = db.query(Lesson).filter(Lesson.id == payload.lesson_id).first() if payload.lesson_id else None
+    source_text = payload.original_english.strip()
+    terms = translator.extract_matching_terms(payload.concept_title + " " + source_text, teacher_glossary_dict)[:4]
+
+    lower = (payload.concept_title + " " + source_text).lower()
+    analogy_en = "Connect this rule to a simple experiment from your physics lab or an everyday object moving nearby."
+    analogy_te = "ఈ భావనను మీ ఫిజిక్స్ ల్యాబ్‌లో లేదా రోజువారీ జీవితంలో జరిగే చిన్న ఉదాహరణతో పోల్చి గుర్తుంచుకోండి."
+    fu_en = f"In one sentence, what is the key difference or rule behind {payload.concept_title}?"
+    fu_te = f"{payload.concept_title} వెనుక ఉన్న ప్రధాన నియమాన్ని ఒక చిన్న వాక్యంలో చెప్పండి."
+
+    for key, (a_en, a_te, q_en, q_te) in SIMPLE_ANALOGIES.items():
+        if key in lower:
+            analogy_en, analogy_te, fu_en, fu_te = a_en, a_te, q_en, q_te
+            break
+
+    if lesson and lesson.real_world_examples:
+        first_ex = lesson.real_world_examples[0]
+        analogy_en = first_ex.get("description_en", analogy_en)
+        analogy_te = first_ex.get("description_te", analogy_te)
+
+    if terms:
+        term_lines = " ".join(f"{t['term_en']} అంటే {t['meaning_te']}." for t in terms[:2])
+        simpler_te = (
+            f"సరళంగా చెప్పాలంటే ({payload.concept_title}): {term_lines} "
+            "పరీక్షలో మాత్రం ఆంగ్ల సాంకేతిక పదాన్ని మరియు SI యూనిట్‌ను సరిగ్గా రాయండి."
+        )
+    else:
+        simpler_te = (
+            f"సరళంగా చెప్పాలంటే ({payload.concept_title}): ఈ ఆంగ్ల భావనను ఒక్కొక్క చిన్న దశగా విభజించి చదవండి. "
+            "పూర్తి AI-ఆధారిత సరళ తెలుగు వివరణ కోసం Settings/.env లో LLM/IndicTrans2 కనెక్ట్ చేయవచ్చు."
+        )
+
+    raw_sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", source_text) if len(s.strip()) > 12]
+    steps = [
+        {
+            "step": i + 1,
+            "en": sent,
+            "te": (
+                f"దశ {i + 1}: ఈ వాక్యంలోని ముఖ్య ఆంగ్ల పదాన్ని గమనించండి."
+                if not terms
+                else f"దశ {i + 1}: పైన ఇచ్చిన '{terms[min(i, len(terms) - 1)]['term_en']}' అర్థంతో దీనిని పోల్చండి."
+            ),
+        }
+        for i, sent in enumerate(raw_sentences[:3])
+    ]
+    if not steps:
+        steps = [{"step": 1, "en": source_text[:180], "te": analogy_te}]
+
+    return ExplainSimpleResponse(
+        concept_title=payload.concept_title,
+        simpler_telugu=simpler_te,
+        preserved_terms=terms,
+        real_world_example_en=analogy_en,
+        real_world_example_te=analogy_te,
+        step_by_step=steps,
+        follow_up_question_en=fu_en,
+        follow_up_question_te=fu_te,
+        ai_mode=llm.mode,
+        needs_teacher_review=(llm.mode == "DEMO" and not any(t.get("teacher_approved") for t in terms)),
     )
 
 
@@ -208,6 +330,7 @@ def get_tutor_history(
             evidence_status=r.evidence_status,
             confidence_score=r.confidence_score,
             flagged_for_teacher=r.flagged_for_teacher,
+            needs_teacher_review=bool(r.flagged_for_teacher and not r.resolved_by_teacher),
             teacher_resolution=r.teacher_resolution or "",
             resolved_by_teacher=bool(r.resolved_by_teacher),
             ai_mode=r.ai_mode,

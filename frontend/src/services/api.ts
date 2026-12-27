@@ -1,6 +1,7 @@
 import type {
   Chapter,
   DocumentItem,
+  ExplainSimpleResponse,
   GlossaryTerm,
   HealthInfo,
   Lesson,
@@ -115,6 +116,8 @@ export const api = {
   // AI Tutor
   askTutor: (payload: { question: string; chapter_id?: number; document_id?: number; preferred_language: 'te' | 'en' }) =>
     request<TutorResponse>('/api/tutor/ask', { method: 'POST', body: JSON.stringify(payload) }),
+  explainSimply: (payload: { concept_title: string; original_english: string; chapter_id?: number; lesson_id?: number }) =>
+    request<ExplainSimpleResponse>('/api/tutor/explain-simply', { method: 'POST', body: JSON.stringify(payload) }),
   getTutorHistory: (chapterId?: number) =>
     request<TutorResponse[]>(`/api/tutor/history${chapterId ? `?chapter_id=${chapterId}` : ''}`),
 

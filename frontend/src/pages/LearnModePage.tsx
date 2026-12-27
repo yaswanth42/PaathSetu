@@ -14,8 +14,8 @@ import {
 import { api } from '../services/api';
 import { useOffline } from '../context/OfflineContext';
 import { useSpeechSynthesis } from '../hooks/useSpeechSynthesis';
-import { getOfflineLessonPack } from '../services/indexedDb';
-import type { Lesson } from '../types';
+import { getAllOfflineLessonPacks, getOfflineLessonPack } from '../services/indexedDb';
+import type { ExplainSimpleResponse, Lesson } from '../types';
 import { AiModeBadge, AudioBar, Badge, Card } from '../components/ui';
 
 export const LearnModePage: React.FC = () => {
@@ -32,6 +32,8 @@ export const LearnModePage: React.FC = () => {
   const [expandedEnglish, setExpandedEnglish] = useState(true);
   const [expandedTelugu, setExpandedTelugu] = useState(true);
   const [revealedChecks, setRevealedChecks] = useState<Record<number, boolean>>({});
+  const [simpleView, setSimpleView] = useState<ExplainSimpleResponse | null>(null);
+  const [simpleLoading, setSimpleLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState('');
 
@@ -45,12 +47,22 @@ export const LearnModePage: React.FC = () => {
     async function load() {
       setLoading(true);
       try {
-        if (!isOnline && requestedLessonId) {
-          const cached = await getOfflineLessonPack(requestedLessonId);
-          if (cached && active) {
-            setLessons([cached.lesson]);
-            setActiveLesson(cached.lesson);
+        if (!isOnline) {
+          const allPacks = await getAllOfflineLessonPacks();
+          if (allPacks.length > 0 && active) {
+            const offlineLessons = allPacks.map((p) => p.lesson);
+            setLessons(offlineLessons);
+            const match = offlineLessons.find((l) => l.id === requestedLessonId) || offlineLessons[0];
+            setActiveLesson(match);
             return;
+          }
+          if (requestedLessonId) {
+            const cached = await getOfflineLessonPack(requestedLessonId);
+            if (cached && active) {
+              setLessons([cached.lesson]);
+              setActiveLesson(cached.lesson);
+              return;
+            }
           }
         }
         const list = await api.getLessons(requestedChapterId);
@@ -61,13 +73,11 @@ export const LearnModePage: React.FC = () => {
           setActiveLesson(match);
         }
       } catch {
-        // Fallback to offline pack if available
-        if (requestedLessonId) {
-          const cached = await getOfflineLessonPack(requestedLessonId);
-          if (cached && active) {
-            setLessons([cached.lesson]);
-            setActiveLesson(cached.lesson);
-          }
+        const allPacks = await getAllOfflineLessonPacks();
+        if (allPacks.length > 0 && active) {
+          const offlineLessons = allPacks.map((p) => p.lesson);
+          setLessons(offlineLessons);
+          setActiveLesson(offlineLessons.find((l) => l.id === requestedLessonId) || offlineLessons[0]);
         }
       } finally {
         if (active) setLoading(false);
@@ -83,6 +93,7 @@ export const LearnModePage: React.FC = () => {
     tts.stop();
     setActiveLesson(lesson);
     setRevealedChecks({});
+    setSimpleView(null);
     queueProgressUpdate({
       chapter_id: lesson.chapter_id,
       lesson_id: lesson.id,
@@ -113,6 +124,42 @@ export const LearnModePage: React.FC = () => {
       showToast(`Saved offline (${kb} KB) with text & quiz for no-internet study!`);
     } catch {
       showToast('Could not save lesson pack offline in this browser.');
+    }
+  };
+
+  const handleExplainMoreSimply = async () => {
+    if (!activeLesson) return;
+    setSimpleLoading(true);
+    try {
+      if (!isOnline) {
+        const firstEx = activeLesson.real_world_examples?.[0];
+        const firstCq = activeLesson.check_questions?.[0];
+        setSimpleView({
+          concept_title: activeLesson.title_en,
+          simpler_telugu: activeLesson.telugu_simple,
+          preserved_terms: activeLesson.difficult_terms || [],
+          real_world_example_en: firstEx?.description_en || 'Review the textbook example above.',
+          real_world_example_te: firstEx?.description_te || 'పై పాఠ్య ఉదాహరణను మళ్ళీ చదవండి.',
+          step_by_step: (activeLesson.step_by_step || []).slice(0, 3),
+          follow_up_question_en: firstCq?.question_en || 'Explain this concept in one simple sentence.',
+          follow_up_question_te: firstCq?.question_te || 'ఈ భావనను ఒక చిన్న వాక్యంలో వివరించండి.',
+          ai_mode: 'DEMO',
+          needs_teacher_review: false,
+        });
+        showToast('Showing offline simplified view from cached lesson pack.');
+        return;
+      }
+      const res = await api.explainSimply({
+        concept_title: activeLesson.title_en,
+        original_english: activeLesson.original_english,
+        chapter_id: activeLesson.chapter_id,
+        lesson_id: activeLesson.id,
+      });
+      setSimpleView(res);
+    } catch {
+      showToast('Could not generate simpler explanation right now.');
+    } finally {
+      setSimpleLoading(false);
     }
   };
 
@@ -199,7 +246,7 @@ export const LearnModePage: React.FC = () => {
       </div>
 
       {toast && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800">
+        <div role="status" aria-live="polite" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800">
           {toast}
         </div>
       )}
@@ -223,19 +270,74 @@ export const LearnModePage: React.FC = () => {
         ))}
       </div>
 
-      {/* Audio Explanation Bar */}
-      <AudioBar
-        label="Telugu Audio Lesson (Browser TTS)"
-        supported={tts.supported}
-        speaking={tts.speaking}
-        paused={tts.paused}
-        rate={tts.rate}
-        onRateChange={tts.setRate}
-        onPlay={() => tts.speak(activeLesson.audio_script_te || activeLesson.telugu_simple, 'te-IN')}
-        onTogglePause={tts.togglePause}
-        onReplay={tts.replay}
-        onStop={tts.stop}
-      />
+      {/* Audio Explanation Bar + Explain More Simply Action */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex-1 min-w-[260px]">
+            <AudioBar
+              label="Telugu Audio Lesson (Browser TTS)"
+              supported={tts.supported}
+              speaking={tts.speaking}
+              paused={tts.paused}
+              rate={tts.rate}
+              onRateChange={tts.setRate}
+              onPlay={() => tts.speak(activeLesson.audio_script_te || activeLesson.telugu_simple, 'te-IN')}
+              onTogglePause={tts.togglePause}
+              onReplay={tts.replay}
+              onStop={tts.stop}
+            />
+          </div>
+          <button
+            type="button"
+            disabled={simpleLoading}
+            onClick={handleExplainMoreSimply}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 shrink-0"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            {simpleLoading ? 'Simplifying...' : 'Explain More Simply'}
+          </button>
+        </div>
+
+        {simpleView && (
+          <Card className="p-5 border-2 border-indigo-300 bg-indigo-50/40 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Badge variant="indigo">SIMPLIFIED VIEW</Badge>
+                <AiModeBadge mode={simpleView.ai_mode} />
+                {simpleView.needs_teacher_review && <Badge variant="amber">Needs Teacher Review</Badge>}
+              </div>
+              <button
+                type="button"
+                onClick={() => setSimpleView(null)}
+                className="text-xs font-semibold text-slate-600 hover:underline"
+              >
+                Close
+              </button>
+            </div>
+            <div className="text-sm text-slate-900 lang-te font-medium">{simpleView.simpler_telugu}</div>
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs space-y-1">
+              <div className="font-bold text-amber-900">Familiar Real-World Example</div>
+              <div className="text-slate-700">{simpleView.real_world_example_en}</div>
+              <div className="text-amber-950 lang-te">{simpleView.real_world_example_te}</div>
+            </div>
+            <ol className="space-y-1.5 text-xs">
+              {simpleView.step_by_step.map((st) => (
+                <li key={st.step} className="flex gap-2">
+                  <span className="font-bold text-indigo-700 shrink-0">{st.step}.</span>
+                  <div>
+                    <span className="text-slate-800">{st.en}</span>
+                    <div className="text-indigo-800 lang-te">{st.te}</div>
+                  </div>
+                </li>
+              ))}
+            </ol>
+            <div className="rounded-xl bg-white border border-indigo-200 p-3 text-xs space-y-0.5">
+              <div className="font-semibold text-slate-900">Follow-up check: {simpleView.follow_up_question_en}</div>
+              <div className="text-indigo-700 lang-te">{simpleView.follow_up_question_te}</div>
+            </div>
+          </Card>
+        )}
+      </div>
 
       {/* A & B: Side-by-side Original English + Simple/Detailed Telugu */}
       <div className="grid lg:grid-cols-2 gap-5">

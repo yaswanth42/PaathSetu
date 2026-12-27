@@ -177,8 +177,8 @@ def update_progress(
     if not rec:
         rec = StudentProgress(
             user_id=current_user.id,
-            chapter_id=payload.chapter_id,
-            lesson_id=payload.lesson_id,
+            chapter_id=lesson.chapter_id,
+            lesson_id=lesson.id,
             status=payload.status,
             completion_percent=payload.completion_percent,
             time_spent_seconds=payload.time_spent_seconds,

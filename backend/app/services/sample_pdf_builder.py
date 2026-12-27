@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import fitz
+import pymupdf
 
 PAGES = [
     (
@@ -111,17 +111,17 @@ def ensure_sample_pdf(output_path: Path) -> Path:
     if output_path.exists() and output_path.stat().st_size > 1000:
         return output_path
 
-    doc = fitz.open()
+    doc = pymupdf.open()
     for title, paragraphs in PAGES:
         page = doc.new_page(width=595, height=842)  # A4
         y = 56
         # Header bar
-        page.draw_rect(fitz.Rect(42, 36, 553, 82), color=(0.31, 0.27, 0.90), fill=(0.93, 0.95, 1.0))
+        page.draw_rect(pymupdf.Rect(42, 36, 553, 82), color=(0.31, 0.27, 0.90), fill=(0.93, 0.95, 1.0))
         page.insert_text((54, 65), title, fontsize=13.5, fontname="helv", color=(0.18, 0.16, 0.52))
         y = 112
         for block in paragraphs:
             lines = block.split("\n")
-            rect = fitz.Rect(48, y, 548, y + 175)
+            rect = pymupdf.Rect(48, y, 548, y + 175)
             page.insert_textbox(
                 rect,
                 block,

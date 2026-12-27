@@ -141,8 +141,10 @@ export interface TutorCitation {
   document_title: string;
   page_number: number;
   paragraph_index: number;
+  heading?: string;
   snippet: string;
   score: number;
+  verified?: boolean;
 }
 
 export interface TutorResponse {
@@ -155,12 +157,26 @@ export interface TutorResponse {
   evidence_status: 'supported' | 'partial' | 'not_found';
   confidence_score: number;
   flagged_for_teacher: boolean;
+  needs_teacher_review?: boolean;
   teacher_resolution?: string;
   resolved_by_teacher?: boolean;
   ai_mode: string;
   chapter_id?: number | null;
   document_id?: number | null;
   created_at?: string;
+}
+
+export interface ExplainSimpleResponse {
+  concept_title: string;
+  simpler_telugu: string;
+  preserved_terms: DifficultTerm[];
+  real_world_example_en: string;
+  real_world_example_te: string;
+  step_by_step: { step: number; en: string; te: string }[];
+  follow_up_question_en: string;
+  follow_up_question_te: string;
+  ai_mode: string;
+  needs_teacher_review: boolean;
 }
 
 export interface QuizQuestion {

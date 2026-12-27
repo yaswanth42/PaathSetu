@@ -94,6 +94,11 @@ export const ExamReadyPage: React.FC = () => {
   const handleSubmitQuiz = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!quiz) return;
+    const unanswered = quiz.questions.filter((q) => !(answers[q.id] || '').trim()).length;
+    if (unanswered === quiz.questions.length) {
+      setOfflineMsg('Please answer at least one question before submitting the quiz.');
+      return;
+    }
     setSubmitting(true);
     setOfflineMsg('');
     const elapsed = Math.max(5, Math.round((Date.now() - startTime) / 1000));
@@ -142,7 +147,14 @@ export const ExamReadyPage: React.FC = () => {
             Retain exact English definitions, symbols, formulas &amp; SI units — reinforced with Telugu explanations.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 print:hidden">
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white hover:bg-white/20"
+          >
+            Print Sheet
+          </button>
           <button
             type="button"
             onClick={downloadNotes}
