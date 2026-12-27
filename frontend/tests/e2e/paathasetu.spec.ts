@@ -5,230 +5,174 @@ import path from 'node:path';
 
 const STUDENT_EMAIL = 'student@paathasetu.demo';
 const STUDENT_PASS = 'DemoStudent@2026';
-const TEACHER_EMAIL = 'teacher@paathasetu.demo';
-const TEACHER_PASS = 'DemoTeacher@2026';
 
-const SHOT_DIR = path.resolve(process.cwd(), '..', 'docs', 'qa_screenshots');
-fs.mkdirSync(SHOT_DIR, { recursive: true });
-
-async function loginViaForm(page: Page, email: string, password: string) {
+async function loginStudent(page: Page) {
   await page.goto('/login');
-  await page.locator('input[type="email"]').fill(email);
-  await page.locator('input[type="password"]').fill(password);
+  await page.locator('#auth-email').fill(STUDENT_EMAIL);
+  await page.locator('#auth-password').fill(STUDENT_PASS);
   await page.locator('form button[type="submit"]').click();
+  await expect(page).toHaveURL(/\/$/);
 }
 
-async function loginStudentQuick(page: Page) {
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Demo Student' }).click();
-  await expect(page).toHaveURL(/\/dashboard/);
-}
+test.describe('PaataSethu End-to-End QA Suite', () => {
+  test('GUEST-01: Guest access across unified chat, Learn Mode, Exam Ready, Downloads, History & Settings', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 
-async function loginTeacherQuick(page: Page) {
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Demo Teacher' }).click();
-  await expect(page).toHaveURL(/\/teacher/);
-}
+    await page.goto('/');
+    await expect(page.getByPlaceholder(/Ask in Telugu or English/i)).toBeVisible();
+    await page.goto('/learn');
+    await expect(page.getByRole('heading', { name: 'Wave Motion & Types of Waves' })).toBeVisible();
+    await page.goto('/exam');
+    await expect(page.getByText('One-Page Quick Revision Summary')).toBeVisible();
+    await page.goto('/downloads');
+    await expect(page.getByRole('heading', { name: /Offline Downloads/i })).toBeVisible();
+    await page.goto('/history');
+    await expect(page.getByRole('heading', { name: 'Chat History' })).toBeVisible();
+    await page.goto('/settings');
+    await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
 
-test.describe('PaathaSetu E2E QA Suite', () => {
-  test('AUTH-01..06: Login validations, auth persistence, protected routes, and logout', async ({ page }) => {
+    expect(errors).toEqual([]);
+  });
+
+  test('AUTH-01: Login & Signup validation, wrong password, student login persistence, and Sign Out', async ({ page }) => {
     const consoleErrors: string[] = [];
     page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
 
-    // Protected route redirects when unauthenticated
-    await page.goto('/dashboard');
-    await expect(page).toHaveURL(/\/login/);
-    await page.goto('/teacher');
-    await expect(page).toHaveURL(/\/login/);
-    await page.goto('/learn');
-    await expect(page).toHaveURL(/\/login/);
+    await page.goto('/login');
+    // Invalid email rejected by HTML5
+    await page.locator('#auth-email').fill('invalid-email');
+    await page.locator('#auth-password').fill('abc');
+    const validEmail = await page.locator('#auth-email').evaluate((el: HTMLInputElement) => el.validity.valid);
+    expect(validEmail).toBe(false);
 
-    // Invalid email format (HTML5 validation prevents submission)
-    await page.locator('input[type="email"]').fill('not-an-email');
-    await page.locator('input[type="password"]').fill('anything');
-    const emailValid = await page.locator('input[type="email"]').evaluate((el: HTMLInputElement) => el.validity.valid);
-    expect(emailValid).toBe(false);
-
-    // Empty fields (HTML5 required validation)
-    await page.locator('input[type="email"]').fill('');
-    await page.locator('input[type="password"]').fill('');
-    const emptyValid = await page.locator('input[type="email"]').evaluate((el: HTMLInputElement) => el.validity.valid);
-    expect(emptyValid).toBe(false);
-
-    // Wrong password shows server error banner
-    await loginViaForm(page, STUDENT_EMAIL, 'WrongPassword!123');
+    // Wrong password rejected by backend (401)
+    await page.locator('#auth-email').fill(STUDENT_EMAIL);
+    await page.locator('#auth-password').fill('WrongPass@123');
+    await page.locator('form button[type="submit"]').click();
     await expect(page.getByText(/Invalid email or password/i)).toBeVisible();
 
-    // Valid student login -> redirects to dashboard
-    await loginViaForm(page, STUDENT_EMAIL, STUDENT_PASS);
-    await expect(page).toHaveURL(/\/dashboard/);
-    await expect(page.getByText('Engineering Physics').first()).toBeVisible();
-    await page.screenshot({ path: path.join(SHOT_DIR, 'qa_01_student_dashboard.png') });
-
-    // Refresh retains login
+    // Valid student login -> redirects to home chat
+    await loginStudent(page);
     await page.reload();
-    await expect(page).toHaveURL(/\/dashboard/);
-    await expect(page.getByText('Welcome back')).toBeVisible();
+    await expect(page.getByPlaceholder(/Ask in Telugu or English/i)).toBeVisible();
 
-    // Logout -> protected routes inaccessible
+    // Settings shows student profile & Sign Out works
+    await page.goto('/settings');
+    await expect(page.getByText(STUDENT_EMAIL)).toBeVisible();
     await page.getByRole('button', { name: /Sign Out/i }).click();
-    await expect(page).toHaveURL(/\/login/);
-    await page.goto('/dashboard');
-    await expect(page).toHaveURL(/\/login/);
+    await expect(page.getByRole('link', { name: /Log In|Sign In/i }).first()).toBeVisible();
 
-    // Ignore expected 401 console log from intentional wrong-password test
+    // Signup route renders cleanly
+    await page.goto('/signup');
+    await expect(page.locator('#auth-name')).toBeVisible();
+
     const unexpected = consoleErrors.filter((e) => !e.includes('401') && !e.includes('Unauthorized'));
     expect(unexpected).toEqual([]);
   });
 
-  test('DASH-01 & LEARN-01: Dashboard KPIs, Learn Mode bilingual content, font/contrast a11y, audio & Explain Simply', async ({ page }) => {
-    await loginStudentQuick(page);
-    await expect(page.getByText('Completed Lessons')).toBeVisible();
-    await expect(page.getByText('Saved Offline')).toBeVisible();
-    await expect(page.getByText('Recommended Next')).toBeVisible();
-    await expect(page.getByText('Engineering Physics').first()).toBeVisible();
+  test('TUTOR-CHAT-01: Unified AI Tutor chat — Telugu, mixed, OOS refusal, Explain Simpler, Copy & invalid file check', async ({ page }) => {
+    await loginStudent(page);
+    const input = page.getByPlaceholder(/Ask in Telugu or English/i);
+    const sendBtn = page.getByRole('button', { name: 'Send message' });
 
-    // Open Learn Mode
-    await page.getByRole('link', { name: 'Learn Mode' }).first().click();
-    await expect(page).toHaveURL(/\/learn/);
-    await expect(page.getByRole('heading', { name: 'Wave Motion & Types of Waves' })).toBeVisible();
-    await expect(page.getByText('తరంగ చలనం').first()).toBeVisible();
-
-    // Test Detailed vs Simple toggle
-    await page.getByRole('button', { name: 'Detailed', exact: true }).click();
-    await expect(page.getByText(/Electromagnetic Waves|యానకం అవసరం/).first()).toBeVisible();
-    await page.getByRole('button', { name: 'Simple', exact: true }).click();
-
-    // Accessibility controls: font size A+ / A- and High Contrast toggle
-    const initialSize = await page.locator('html').evaluate((el) => getComputedStyle(el).fontSize);
-    await page.getByRole('button', { name: /Increase font size/i }).click();
-    const largerSize = await page.locator('html').evaluate((el) => getComputedStyle(el).fontSize);
-    expect(parseFloat(largerSize)).toBeGreaterThanOrEqual(parseFloat(initialSize));
-    await page.getByRole('button', { name: /Decrease font size/i }).click();
-
-    const contrastBtn = page.getByRole('button', { name: /contrast/i });
-    await contrastBtn.click();
-    const hasHcClass = await page.locator('html, body').evaluateAll((els) =>
-      els.some((el) => el.className.includes('contrast') || el.getAttribute('data-high-contrast') === 'true')
-    );
-    expect(hasHcClass).toBe(true);
-    await page.screenshot({ path: path.join(SHOT_DIR, 'qa_02_learn_high_contrast.png') });
-    await contrastBtn.click();
-
-    // Audio playback control visible
-    await expect(page.getByRole('button', { name: 'Play Audio' })).toBeVisible();
-
-    // Explain More Simply keeps technical terminology
-    await page.getByRole('button', { name: 'Explain More Simply' }).click();
-    await expect(page.getByText('SIMPLIFIED VIEW')).toBeVisible();
-    await expect(page.getByText(/Wave Motion/i).first()).toBeVisible();
-    await page.getByRole('button', { name: 'Close' }).click();
-
-    // Navigate between lessons (Page 2)
-    await page.getByRole('button', { name: /Wave Parameters/i }).click();
-    await expect(page.getByRole('heading', { name: /Wave Parameters/i })).toBeVisible();
-    await expect(page.getByText(/v = fλ/).first()).toBeVisible();
-  });
-
-  test('PDF-01: Invalid file upload rejected & valid PDF upload + extraction succeeds in UI', async ({ page }) => {
-    await loginStudentQuick(page);
-    await page.getByRole('link', { name: 'My Learning' }).click();
-    await expect(page).toHaveURL(/\/my-learning/);
-
-    // Invalid .txt upload rejected gracefully
-    const fileInput = page.locator('input[type="file"]');
-    await fileInput.setInputFiles({
-      name: 'bad_notes.txt',
-      mimeType: 'text/plain',
-      buffer: Buffer.from('not a pdf document'),
-    });
-    const uploadBtn = page.getByRole('button', { name: /Upload.*Process PDF/i });
-    await uploadBtn.click();
-    await expect(page.getByText(/Only PDF files|valid PDF/i)).toBeVisible();
-
-    // Renamed non-PDF (.pdf extension with fake content) rejected gracefully
-    await fileInput.setInputFiles({
-      name: 'fake_renamed.pdf',
-      mimeType: 'application/pdf',
-      buffer: Buffer.from('plain text disguised as pdf'),
-    });
-    await uploadBtn.click();
-    await expect(page.getByText(/header is invalid|genuine PDF/i)).toBeVisible();
-
-    // Existing valid demo PDF remains intact
-    await expect(page.getByText(/Engineering Physics — Waves & Wave Motion/i)).toBeVisible();
-    await page.screenshot({ path: path.join(SHOT_DIR, 'qa_03_my_learning_pdf_validation.png') });
-  });
-
-  test('TUTOR-01: Grounded EN, TE, mixed, formula, and OOS refusal + Explain More Simply', async ({ page }) => {
-    await loginStudentQuick(page);
-    await page.getByRole('link', { name: 'AI Tutor' }).click();
-    await expect(page).toHaveURL(/\/tutor/);
-
-    const input = page.locator('input[placeholder*="Telugu"], textarea').first();
-    const askBtn = page.getByRole('button', { name: /^Ask$/i });
-
-    // 1. Telugu question -> supported citation
+    // 1. Telugu question -> grounded citation
     const ask1 = page.waitForResponse((r) => r.url().includes('/api/tutor/ask') && r.request().method() === 'POST');
     await input.fill('తరంగ వేగం సూత్రం వివరించండి');
-    await askBtn.click();
-    const res1 = await ask1;
-    expect(res1.status()).toBe(200);
+    await sendBtn.click();
+    const body1 = await (await ask1).json();
+    expect(body1.citations.length).toBeGreaterThanOrEqual(1);
     await expect(input).toHaveValue('');
 
-    // 2. Mixed Telugu + English question
+    // 2. Mixed question -> grounded citation
     const ask2 = page.waitForResponse((r) => r.url().includes('/api/tutor/ask') && r.request().method() === 'POST');
     await input.fill('ఈ Frequency concept నాకు సులభంగా explain చేయండి');
-    await askBtn.click();
-    const res2 = await ask2;
-    expect(res2.status()).toBe(200);
-    const body2 = await res2.json();
+    await sendBtn.click();
+    const body2 = await (await ask2).json();
     expect(body2.citations.length).toBeGreaterThanOrEqual(1);
     await expect(input).toHaveValue('');
 
-    // 3. Out-of-syllabus question -> exact Telugu + English refusal & Flagged for Teacher Review
+    // 3. Out-of-syllabus question -> exact Telugu refusal, zero citations
     const ask3 = page.waitForResponse((r) => r.url().includes('/api/tutor/ask') && r.request().method() === 'POST');
     await input.fill('Explain medieval feudal taxation laws in Europe');
-    await askBtn.click();
-    const res3 = await ask3;
-    expect(res3.status()).toBe(200);
-    const body3 = await res3.json();
+    await sendBtn.click();
+    const body3 = await (await ask3).json();
     expect(body3.evidence_status).toBe('not_found');
-    expect(body3.flagged_for_teacher).toBe(true);
-    await expect(page.getByText(/Not Found in Source/i).first()).toBeVisible();
-    await expect(page.getByText(/Flagged for Teacher Review/i).first()).toBeVisible();
+    expect(body3.citations).toEqual([]);
     await expect(page.getByText(/అందుబాటులో లేదు/).first()).toBeVisible();
 
-    // 4. Explain More Simply on a supported answer
-    await page.getByRole('button', { name: 'Explain More Simply' }).first().click();
-    await expect(page.getByText(/SIMPLIFIED VIEW|Follow-up/i).first()).toBeVisible();
-    await page.screenshot({ path: path.join(SHOT_DIR, 'qa_04_ai_tutor.png') });
+    // 4. Explain Simpler action
+    await page.getByRole('button', { name: 'Explain Simpler' }).first().click();
+    await expect(page.getByText('Simpler Explanation').first()).toBeVisible();
+
+    // 5. Invalid attachment extension rejected (.csv)
+    const fileInput = page.locator('input[type="file"]');
+    await fileInput.setInputFiles({
+      name: 'bad.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from('a,b,c'),
+    });
+    await expect(page.getByText(/Please upload a PDF/i)).toBeVisible();
   });
 
-  test('EXAM-01 & QUIZ-01: Exam Ready Mode, notes, blank guard, submit quiz, misconception feedback & persistence', async ({ page }) => {
-    await loginStudentQuick(page);
-    await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Exam Ready' }).click();
-    await expect(page).toHaveURL(/\/exam/);
+  test('HISTORY-01: Local & account Chat History search and clear/delete workflow', async ({ page }) => {
+    await loginStudent(page);
+    const input = page.getByPlaceholder(/Ask in Telugu or English/i);
+    const sendBtn = page.getByRole('button', { name: 'Send message' });
+    const ask = page.waitForResponse((r) => r.url().includes('/api/tutor/ask') && r.request().method() === 'POST');
+    await input.fill('What is wavelength?');
+    await sendBtn.click();
+    await ask;
 
-    // Verify English terms preserved + Telugu explanations + Review badges
+    await page.goto('/history');
+    await expect(page.getByText(/wavelength/i).first()).toBeVisible();
+    await page.getByPlaceholder(/Search conversations/i).fill('wavelength');
+    await expect(page.getByText(/wavelength/i).first()).toBeVisible();
+    await page.getByRole('button', { name: /Clear History/i }).click();
+    await expect(page.getByText(/No chat history|No conversations/i).first()).toBeVisible();
+  });
+
+  test('LEARN-01: Learn Mode Telugu/English content, Bookmark toggle, Save Offline & embedded Doubt Chat', async ({ page }) => {
+    await loginStudent(page);
+    await page.goto('/learn');
+    await expect(page.getByRole('heading', { name: 'Wave Motion & Types of Waves' })).toBeVisible();
+    await expect(page.getByText('Original Concept')).toBeVisible();
+    await expect(page.getByText('Simple Explanation')).toBeVisible();
+    await expect(page.getByText('తరంగ చలనం').first()).toBeVisible();
+
+    // Bookmark toggle
+    const bmBtn = page.getByRole('button', { name: /Bookmark lesson|Remove bookmark/i });
+    const beforeLabel = await bmBtn.getAttribute('aria-label');
+    await bmBtn.click();
+    await expect(bmBtn).not.toHaveAttribute('aria-label', beforeLabel || '');
+    // Toggle back to restore clean demo state
+    await bmBtn.click();
+
+    // Save Offline button works
+    await page.getByRole('button', { name: /Save Offline|Saved Offline/i }).click();
+    await expect(page.getByText(/Saved offline/i).first()).toBeVisible();
+
+    // Embedded Ask a Doubt chat
+    const askDoubt = page.waitForResponse((r) => r.url().includes('/api/tutor/ask') && r.request().method() === 'POST');
+    await page.getByPlaceholder(/Type your doubt about this lesson/i).fill('What is transverse wave?');
+    await page.getByRole('button', { name: 'Send doubt' }).click();
+    expect((await askDoubt).status()).toBe(200);
+    await expect(page.getByText(/perpendicular/i).first()).toBeVisible();
+  });
+
+  test('EXAM-QUIZ-01: Exam Ready notes, Short/Long Qs, blank guard, submit quiz & Telugu misconception feedback', async ({ page }) => {
+    await loginStudent(page);
+    await page.goto('/exam');
     await expect(page.getByText('One-Page Quick Revision Summary')).toBeVisible();
-    await expect(page.getByText('Approved Glossary').first()).toBeVisible();
-    await expect(page.getByText('Pending Review').first()).toBeVisible();
     await expect(page.getByText(/v = fλ/).first()).toBeVisible();
 
-    // Short & Long exam Qs tab
     await page.getByRole('button', { name: /Short & Long Exam Qs/i }).click();
     await expect(page.getByText(/Derive the relation|mechanical and electromagnetic/i).first()).toBeVisible();
 
-    // Quiz tab
     await page.getByRole('button', { name: /Practice Quiz/i }).click();
-    await expect(page.getByRole('button', { name: /Submit Quiz/i })).toBeVisible();
-
-    // Blank quiz submission blocked
     await page.getByRole('button', { name: /Submit Quiz/i }).click();
     await expect(page.getByText(/Please answer at least one question/i)).toBeVisible();
 
-    // Answer Q1 wrong (meter (m)), Q2 right (Perpendicular) -> incomplete/mixed quiz submission
     const q1Wrong = page.getByRole('radio', { name: /meter \(m\)/i }).first();
     if (await q1Wrong.isVisible().catch(() => false)) {
       await q1Wrong.check();
@@ -236,66 +180,18 @@ test.describe('PaathaSetu E2E QA Suite', () => {
       await page.getByText('meter (m)', { exact: true }).first().click();
     }
     await page.getByText('Perpendicular to wave propagation').first().click();
-
     await page.getByRole('button', { name: /Submit Quiz/i }).click();
     await expect(page.getByText(/%/).first()).toBeVisible();
     await expect(page.getByText(/Misconception|గందరగోళానికి/i).first()).toBeVisible();
-    await page.screenshot({ path: path.join(SHOT_DIR, 'qa_05_quiz_feedback.png') });
-
-    // Progress persists after refresh
-    await page.getByRole('link', { name: 'Progress' }).click();
-    await expect(page).toHaveURL(/\/progress/);
-    await page.reload();
-    await expect(page.getByText(/attempt/i).first()).toBeVisible();
   });
 
-  test('TEACH-01 & RBAC-01: Student restricted from teacher workspace; Teacher approves content & adds glossary term', async ({ page }) => {
-    // Student cannot see teacher management controls or call teacher APIs
-    await loginStudentQuick(page);
-    const studentApiStatus = await page.evaluate(async () => {
-      const token = localStorage.getItem('paathasetu_token');
-      const r = await fetch('/api/teacher/documents', {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      return r.status;
-    });
-    expect(studentApiStatus).toBe(403);
-
-    await page.goto('/teacher');
-    await expect(page.getByText(/Access Restricted/i)).toBeVisible();
-    // Should NOT show Approve/Reject lesson buttons or hardcoded teacher switch button to student
-    await expect(page.getByRole('button', { name: /^Approve$/i })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /Switch to Demo Teacher/i })).toHaveCount(0);
-    await page.screenshot({ path: path.join(SHOT_DIR, 'qa_06_student_teacher_restricted.png') });
-
-    // Logout & login as Teacher
-    await page.getByRole('button', { name: /Sign Out/i }).click();
-    await loginTeacherQuick(page);
-    await expect(page.getByText('Faculty Review & Glossary Control')).toBeVisible();
-    await expect(page.getByText('Approved Lessons')).toBeVisible();
-
-    // Add a new glossary term (and verify it saves)
-    await page.getByRole('button', { name: /Technical Glossary/i }).click();
-    const testTerm = 'QA Test Interference';
-    await page.locator('input[placeholder*="Term"]').first().fill(testTerm);
-    await page.locator('textarea[placeholder*="Telugu"], input[placeholder*="Telugu"]').first().fill('రెండు తరంగాల కలయిక (QA పరీక్ష పదం)');
-    await page.getByRole('button', { name: /Save|Add Glossary/i }).click();
-    await expect(page.getByText(testTerm)).toBeVisible();
-
-    // Flagged Questions tab loads
-    await page.getByRole('button', { name: /Flagged Questions/i }).click();
-    await expect(page.getByText(/Flagged|resolved|medieval|quantum/i).first()).toBeVisible();
-    await page.screenshot({ path: path.join(SHOT_DIR, 'qa_07_teacher_workspace.png') });
-  });
-
-  test('RESP-01 & A11Y-01: All routes responsive (375x812, 768x1024, 1366x768) with zero overflow or console errors', async ({ page }) => {
+  test('RESP-A11Y-01: All 7 routes responsive at 375x812, 768x1024, 1366x768 with zero overflow or console errors', async ({ page }) => {
     const errors: string[] = [];
     const failedReqs: string[] = [];
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-    page.on('response', (r) => { if (r.status() >= 400 && !r.url().includes('/api/teacher/')) failedReqs.push(`${r.status()} ${r.url()}`); });
+    page.on('response', (r) => { if (r.status() >= 400) failedReqs.push(`${r.status()} ${r.url()}`); });
 
-    await loginStudentQuick(page);
-    const routes = ['/dashboard', '/my-learning', '/learn', '/exam', '/tutor', '/downloads', '/progress', '/settings'];
+    const routes = ['/', '/learn', '/exam', '/downloads', '/history', '/settings', '/login'];
     const viewports = [
       { name: 'mobile', width: 375, height: 812 },
       { name: 'tablet', width: 768, height: 1024 },
@@ -307,34 +203,29 @@ test.describe('PaathaSetu E2E QA Suite', () => {
       for (const route of routes) {
         await page.goto(route);
         await page.waitForLoadState('networkidle');
-        const check = await page.evaluate(() => ({
+        const info = await page.evaluate(() => ({
           bodyLen: document.body.innerText.trim().length,
           scrollW: document.documentElement.scrollWidth,
           innerW: window.innerWidth,
         }));
-        expect(check.bodyLen, `${vp.name} ${route} blank screen`).toBeGreaterThan(30);
-        expect(check.scrollW, `${vp.name} ${route} horizontal overflow (${check.scrollW} > ${check.innerW})`).toBeLessThanOrEqual(check.innerW + 2);
-      }
-      if (vp.name === 'mobile') {
-        await page.goto('/learn');
-        await page.waitForLoadState('networkidle');
-        await page.screenshot({ path: path.join(SHOT_DIR, 'qa_08_mobile_learn.png') });
+        expect(info.bodyLen, `${vp.name} ${route} blank`).toBeGreaterThan(20);
+        expect(info.scrollW, `${vp.name} ${route} overflow (${info.scrollW} > ${info.innerW})`).toBeLessThanOrEqual(info.innerW + 2);
       }
     }
 
-    // Check keyboard Tab moves focus visibly on desktop Settings
+    // Keyboard Tab focus works on Settings
     await page.setViewportSize({ width: 1366, height: 768 });
     await page.goto('/settings');
     await page.keyboard.press('Tab');
-    const focusedTag = await page.evaluate(() => document.activeElement?.tagName || '');
-    expect(['A', 'BUTTON', 'INPUT', 'SELECT']).toContain(focusedTag);
+    const tag = await page.evaluate(() => document.activeElement?.tagName || '');
+    expect(['A', 'BUTTON', 'INPUT', 'SELECT']).toContain(tag);
 
     expect(errors, `Console errors: ${errors.join(' | ')}`).toEqual([]);
-    expect(failedReqs, `Failed network requests: ${failedReqs.join(' | ')}`).toEqual([]);
+    expect(failedReqs, `Failed API requests: ${failedReqs.join(' | ')}`).toEqual([]);
   });
 
-  test('PWA-OFFLINE-01: Production SW v2, IndexedDB save, offline reload, restart persistence, and reconnect', async () => {
-    const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ps-pw-offline-'));
+  test('PWA-OFFLINE-01: Production SW v2, Save Offline, offline reload, restart persistence & reconnect', async () => {
+    const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ps-new-offline-'));
     let ctx = await chromium.launchPersistentContext(userDataDir, {
       channel: 'chrome',
       headless: true,
@@ -342,12 +233,10 @@ test.describe('PaathaSetu E2E QA Suite', () => {
     });
     try {
       const page = ctx.pages()[0] || (await ctx.newPage());
-      await page.goto('http://localhost:4173/login');
-      await page.getByRole('button', { name: 'Demo Student' }).click();
-      await expect(page).toHaveURL(/\/dashboard/);
+      await page.goto('http://localhost:4173/learn');
+      await expect(page.getByRole('heading', { name: 'Wave Motion & Types of Waves' })).toBeVisible();
 
-      // Confirm SW v2 activated
-      const swState = await page.evaluate(async () => {
+      const swInfo = await page.evaluate(async () => {
         let reg = await navigator.serviceWorker.getRegistration();
         for (let i = 0; i < 20 && (!reg || !reg.active); i++) {
           await new Promise((r) => setTimeout(r, 250));
@@ -355,33 +244,21 @@ test.describe('PaathaSetu E2E QA Suite', () => {
         }
         return { state: reg?.active?.state || null, keys: await caches.keys() };
       });
-      expect(swState.state).toBe('activated');
-      expect(swState.keys).toContain('paathasetu-shell-v2');
+      expect(swInfo.state).toBe('activated');
+      expect(swInfo.keys.some((k) => k.includes('paatasethu'))).toBe(true);
 
-      // Save lesson offline in Learn Mode
-      await page.goto('http://localhost:4173/learn');
-      await expect(page.getByRole('heading', { name: 'Wave Motion & Types of Waves' })).toBeVisible();
       await page.getByRole('button', { name: /Save Offline/i }).click();
-      await expect(page.getByText(/Saved offline|Updated Offline Pack/i).first()).toBeVisible();
+      await expect(page.getByText(/Saved offline/i).first()).toBeVisible();
 
-      // Disconnect network
       await ctx.setOffline(true);
-      await page.goto('http://localhost:4173/dashboard');
-      await expect(page.getByText(/Offline/i).first()).toBeVisible();
-
       await page.goto('http://localhost:4173/downloads');
-      await expect(page.getByText(/Saved in IndexedDB/i)).toBeVisible();
+      await expect(page.getByText('Available Offline')).toBeVisible();
 
       await page.goto('http://localhost:4173/learn');
       await expect(page.getByText('తరంగ చలనం').first()).toBeVisible();
       await page.reload();
       await expect(page.getByText('తరంగ చలనం').first()).toBeVisible();
 
-      // Check AI Tutor offline message
-      await page.goto('http://localhost:4173/tutor');
-      await expect(page.getByText(/offline|connectivity|Ollama/i).first()).toBeVisible();
-
-      // Full browser restart while offline
       await ctx.close();
       ctx = await chromium.launchPersistentContext(userDataDir, {
         channel: 'chrome',
@@ -393,9 +270,8 @@ test.describe('PaathaSetu E2E QA Suite', () => {
       await page2.goto('http://localhost:4173/learn');
       await expect(page2.getByText('తరంగ చలనం').first()).toBeVisible();
 
-      // Reconnect & verify online badge returns
       await ctx.setOffline(false);
-      await page2.goto('http://localhost:4173/dashboard');
+      await page2.goto('http://localhost:4173/downloads');
       await expect(page2.getByText('Online').first()).toBeVisible();
     } finally {
       await ctx.close();

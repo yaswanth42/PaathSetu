@@ -109,7 +109,7 @@ def test_rag_tutor_supported_and_unsupported_questions(client: TestClient):
     assert r_te.status_code == 200
     assert len(r_te.json()["citations"]) >= 1
 
-    # Out-of-syllabus unsupported question -> MUST NOT hallucinate, MUST flag for teacher
+    # Out-of-syllabus unsupported question -> MUST NOT hallucinate citations
     r_miss = client.post(
         "/api/tutor/ask",
         headers=headers,
@@ -118,7 +118,6 @@ def test_rag_tutor_supported_and_unsupported_questions(client: TestClient):
     assert r_miss.status_code == 200
     data_miss = r_miss.json()
     assert data_miss["evidence_status"] == "not_found"
-    assert data_miss["flagged_for_teacher"] is True
     assert data_miss["citations"] == []
     assert "అందుబాటులో లేదు" in data_miss["answer_te"]
 
@@ -261,8 +260,8 @@ def test_telugu_oos_rejection_and_progress_integrity(client: TestClient):
     )
     assert oos.status_code == 200
     assert oos.json()["evidence_status"] == "not_found"
-    assert oos.json()["flagged_for_teacher"] is True
     assert oos.json()["citations"] == []
+    assert "అందుబాటులో లేదు" in oos.json()["answer_te"]
 
     # Client sends bogus chapter_id=999 -> backend must enforce authoritative lesson.chapter_id (1)
     upd = client.post(
@@ -274,42 +273,36 @@ def test_telugu_oos_rejection_and_progress_integrity(client: TestClient):
     assert upd.json()["lesson_id"] == 1
 
 
-def test_teacher_workspace_rbac_glossary_and_flagged_resolution(client: TestClient):
+def test_guest_access_tutor_history_delete_and_removed_teacher_routes(client: TestClient):
+    # Removed teacher endpoints return 404
     student_headers = _auth_header(client, DEMO_STUDENT_EMAIL, DEMO_STUDENT_PASSWORD)
-    denied = client.get("/api/teacher/documents", headers=student_headers)
-    assert denied.status_code == 403
+    assert client.get("/api/teacher/documents", headers=student_headers).status_code == 404
+    assert client.get("/api/teacher/glossary").status_code == 404
 
-    teacher_headers = _auth_header(client, DEMO_TEACHER_EMAIL, DEMO_TEACHER_PASSWORD)
-    mats = client.get("/api/teacher/documents", headers=teacher_headers)
-    assert mats.status_code == 200
-    assert len(mats.json()["lessons"]) >= 4
+    # Guest access allowed on reading & AI Tutor ask, denied on private account endpoints
+    assert client.get("/api/subjects").status_code == 200
+    assert client.get("/api/lessons?chapter_id=1").status_code == 200
+    guest_ask = client.post("/api/tutor/ask", json={"question": "What is frequency?", "chapter_id": 1})
+    assert guest_ask.status_code == 200
+    assert guest_ask.json()["evidence_status"] in ("supported", "partial")
+    assert client.get("/api/tutor/history").status_code == 401
+    assert client.get("/api/progress").status_code == 401
 
-    gloss = client.post(
-        "/api/teacher/glossary",
-        headers=teacher_headers,
-        json={
-            "subject_id": 1,
-            "term_en": "Diffraction",
-            "explanation_te": "అడ్డంకి అంచుల వద్ద తరంగం వంగి ప్రసరించే దృగ్విషయం",
-            "definition_en": "Bending of waves around corners or apertures.",
-            "status": "approved",
-        },
-    )
-    assert gloss.status_code == 200
-    assert gloss.json()["status"] == "approved"
+    # Authenticated tutor history delete & clear endpoints (scoped per user)
+    ask = client.post("/api/tutor/ask", headers=student_headers, json={"question": "Define amplitude", "chapter_id": 1})
+    assert ask.status_code == 200
+    rec_id = ask.json()["id"]
+    assert rec_id > 0
 
-    flagged = client.get("/api/teacher/flagged-questions", headers=teacher_headers)
-    assert flagged.status_code == 200
-    assert len(flagged.json()) >= 1
-    first_flag_id = flagged.json()[0]["id"]
+    del_one = client.delete(f"/api/tutor/history/{rec_id}", headers=student_headers)
+    assert del_one.status_code == 200
+    assert del_one.json()["deleted"] is True
+    assert client.delete(f"/api/tutor/history/{rec_id}", headers=student_headers).status_code == 404
 
-    res = client.post(
-        f"/api/teacher/flagged-questions/{first_flag_id}/resolve",
-        headers=teacher_headers,
-        json={"resolution_text": "This topic is outside Unit 1 Waves. We will cover it in Unit 4 Semiconductors."},
-    )
-    assert res.status_code == 200
-    assert res.json()["resolved"] is True
+    clr = client.delete("/api/tutor/history", headers=student_headers)
+    assert clr.status_code == 200
+    assert clr.json()["cleared"] is True
+    assert client.get("/api/tutor/history", headers=student_headers).json() == []
 
 
 def test_production_security_validation():

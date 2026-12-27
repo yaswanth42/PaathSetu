@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { api } from '../services/api';
+import { api, getStoredToken } from '../services/api';
 import {
   enqueueSyncItem,
   getAllOfflineLessonPacks,
@@ -116,7 +116,7 @@ export const OfflineProvider: React.FC<{ children: React.ReactNode }> = ({ child
       size_kb: sizeKb,
     };
     await saveLessonPackOffline(pack);
-    if (navigator.onLine) {
+    if (navigator.onLine && getStoredToken()) {
       api.recordDownload({ lesson_id: lesson.id, chapter_id: lesson.chapter_id, pack_size_kb: sizeKb }).catch(() => {});
     }
     await refreshOfflineState();

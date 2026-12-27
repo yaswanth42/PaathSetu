@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Bookmark, Mic, MicOff, Send } from 'lucide-react';
+import { Bookmark, Download, Mic, MicOff, Send } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useOffline } from '../context/OfflineContext';
@@ -15,7 +15,7 @@ export const LearnModePage: React.FC = () => {
   const requestedChapterId = Number(searchParams.get('chapterId')) || 1;
 
   const { user } = useAuth();
-  const { isOnline } = useOffline();
+  const { isOnline, saveLessonOffline, isLessonSavedOffline } = useOffline();
   const voice = useSpeechRecognition();
 
   const [lessons, setLessons] = useState<Lesson[]>([]);
@@ -103,6 +103,24 @@ export const LearnModePage: React.FC = () => {
     }
   };
 
+  const handleSaveOffline = async () => {
+    if (!activeLesson) return;
+    try {
+      let quiz = null;
+      if (isOnline) {
+        try {
+          quiz = await api.getQuiz(activeLesson.chapter_id, 'exam');
+        } catch {
+          quiz = null;
+        }
+      }
+      await saveLessonOffline(activeLesson, 'Engineering Physics — Waves & Wave Motion', quiz);
+      showToast('Saved offline! Open it anytime from My Downloads.');
+    } catch {
+      showToast('Could not save lesson offline.');
+    }
+  };
+
   const askDoubt = async (e: React.FormEvent) => {
     e.preventDefault();
     const q = doubtText.trim();
@@ -161,7 +179,15 @@ export const LearnModePage: React.FC = () => {
           <h1 className="text-2xl font-bold text-slate-900">{activeLesson.title_en}</h1>
           <p className="text-base text-indigo-700 font-medium lang-te mt-0.5">{activeLesson.title_te}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleSaveOffline}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-100 transition"
+          >
+            <Download className="h-3.5 w-3.5" />
+            {isLessonSavedOffline(activeLesson.id) ? 'Saved Offline' : 'Save Offline'}
+          </button>
           <button
             type="button"
             onClick={() => setShowBookmarkedOnly((v) => !v)}
