@@ -172,8 +172,6 @@ GHCI ProtoType/
 │   ├── RAG_EVALUATION_REPORT.md
 │   ├── RAG_EVALUATION_EXTENDED_REPORT.md
 │   ├── TELUGU_FACULTY_REVIEW_CHECKLIST.md
-│   ├── screenshots/            # 4 live screenshots embedded in PPT Slide 10
-│   ├── qa_screenshots/         # 8 pre-rebrand Playwright evidence screenshots
 │   └── ARCHITECTURE.md
 ├── scripts/                    # start_*.ps1, generate_ppt.py, evaluate_rag*.py
 ├── .env.example
