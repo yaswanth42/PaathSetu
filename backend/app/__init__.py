@@ -1,0 +1,1 @@
+"""PaathaSetu backend application package."""

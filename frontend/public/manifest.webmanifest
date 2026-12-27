@@ -1,0 +1,18 @@
+{
+  "name": "PaathaSetu — Telugu-First AI Learning Companion",
+  "short_name": "PaathaSetu",
+  "description": "Offline-friendly, Telugu-first AI learning companion for Engineering & STEM students.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#4f46e5",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icons/paathasetu-icon.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
