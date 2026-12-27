@@ -344,3 +344,59 @@ def test_production_security_validation():
             cors_origin_list=["https://paathasetu.example"],
         )
     )
+
+
+def test_qa_regression_fixes(client: TestClient):
+    # 1. Invalid email rejected on register (422)
+    bad_email = client.post(
+        "/api/auth/register",
+        json={"name": "Bad Email", "email": "not-an-email", "password": "Password@123"},
+    )
+    assert bad_email.status_code == 422
+
+    # 2. Public registration cannot self-escalate to teacher role
+    self_reg = client.post(
+        "/api/auth/register",
+        json={"name": "Reg Student", "email": "reg_student@test.local", "password": "Password@123", "role": "teacher"},
+    )
+    assert self_reg.status_code == 201
+    assert self_reg.json()["user"]["role"] == "student"
+    s2_headers = {"Authorization": f"Bearer {self_reg.json()['access_token']}"}
+
+    # 3. Cross-user quiz client_submission_id isolation
+    st_headers = _auth_header(client, DEMO_STUDENT_EMAIL, DEMO_STUDENT_PASSWORD)
+    quiz = client.post("/api/exam/quiz", headers=st_headers, json={"chapter_id": 1, "mode": "exam"}).json()
+    sub1 = client.post(
+        f"/api/exam/quiz/{quiz['id']}/submit",
+        headers=st_headers,
+        json={
+            "answers": [{"question_id": quiz["questions"][0]["id"], "selected_answer": "Hertz (Hz)"}],
+            "time_spent_seconds": 15,
+            "client_submission_id": "cross-user-iso-key",
+        },
+    )
+    sub2 = client.post(
+        f"/api/exam/quiz/{quiz['id']}/submit",
+        headers=s2_headers,
+        json={
+            "answers": [{"question_id": quiz["questions"][0]["id"], "selected_answer": "meter (m)"}],
+            "time_spent_seconds": 15,
+            "client_submission_id": "cross-user-iso-key",
+        },
+    )
+    assert sub1.status_code == 200 and sub2.status_code == 200
+    assert sub2.json()["duplicate_skipped"] is False
+    assert sub2.json()["attempt_id"] != sub1.json()["attempt_id"]
+
+    # 4. Nonexistent lesson_id on /api/progress/downloads returns 404 (not 500 IntegrityError)
+    missing_dl = client.post(
+        "/api/progress/downloads",
+        headers=st_headers,
+        json={"lesson_id": 99999, "chapter_id": 999, "pack_size_kb": 10},
+    )
+    assert missing_dl.status_code == 404
+
+    # 5. Student glossary endpoint exposes only approved terms
+    gl = client.get("/api/subjects/1/glossary", headers=st_headers)
+    assert gl.status_code == 200
+    assert all(t["status"] == "approved" for t in gl.json())

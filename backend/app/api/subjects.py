@@ -73,12 +73,10 @@ def list_chapters(
 def list_subject_glossary(
     subject_id: int,
     db: Session = Depends(get_db),
-    _user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
 ):
-    terms = (
-        db.query(GlossaryTerm)
-        .filter(GlossaryTerm.subject_id == subject_id)
-        .order_by(GlossaryTerm.status, GlossaryTerm.term_en)
-        .all()
-    )
+    q = db.query(GlossaryTerm).filter(GlossaryTerm.subject_id == subject_id)
+    if current_user.role != "teacher":
+        q = q.filter(GlossaryTerm.status == "approved")
+    terms = q.order_by(GlossaryTerm.status, GlossaryTerm.term_en).all()
     return [GlossaryOut.model_validate(t) for t in terms]

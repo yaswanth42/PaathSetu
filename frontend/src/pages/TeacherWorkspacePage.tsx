@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CheckCircle2, ShieldCheck, XCircle } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -8,7 +9,7 @@ import { Badge, Card } from '../components/ui';
 type Tab = 'approvals' | 'glossary' | 'flagged';
 
 export const TeacherWorkspacePage: React.FC = () => {
-  const { user, login } = useAuth();
+  const { user } = useAuth();
   const [tab, setTab] = useState<Tab>('approvals');
   const [analytics, setAnalytics] = useState<Awaited<ReturnType<typeof api.getTeacherAnalytics>> | null>(null);
   const [materials, setMaterials] = useState<Awaited<ReturnType<typeof api.getTeacherMaterials>> | null>(null);
@@ -46,20 +47,19 @@ export const TeacherWorkspacePage: React.FC = () => {
     return (
       <Card className="p-8 max-w-xl mx-auto text-center space-y-4">
         <ShieldCheck className="h-10 w-10 text-teal-600 mx-auto" />
-        <h1 className="text-xl font-bold text-slate-900">Faculty Review Workspace</h1>
+        <h1 className="text-xl font-bold text-slate-900">Access Restricted — Faculty Only</h1>
         <p className="text-sm text-slate-600">
-          This workspace lets teachers approve Telugu explanations, curate subject glossaries (which override auto-generated terminology), and resolve AI-flagged student questions.
+          This workspace is restricted to faculty/teacher accounts for approving Telugu explanations, curating subject glossaries, and resolving AI-flagged student questions.
         </p>
         <p className="text-xs text-slate-500">
-          Demo access: sign in with the seeded faculty account (<code>teacher@paathasetu.demo</code>).
+          You are currently signed in as a <strong>{user?.role || 'student'}</strong> account. Please sign out and sign in with a faculty account to continue.
         </p>
-        <button
-          type="button"
-          onClick={() => login('teacher@paathasetu.demo', 'DemoTeacher@2026')}
-          className="rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-700"
+        <Link
+          to="/dashboard"
+          className="inline-block rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
         >
-          Switch to Demo Teacher Account
-        </button>
+          Back to Student Dashboard
+        </Link>
       </Card>
     );
   }

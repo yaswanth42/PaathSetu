@@ -194,11 +194,19 @@ def submit_quiz(
     if not quiz:
         raise HTTPException(status_code=404, detail="Quiz not found.")
 
-    # Idempotency guard for offline-to-online queued submissions
-    if payload.client_submission_id:
+    # Idempotency guard for offline-to-online queued submissions (namespaced per user for zero cross-user leakage or DB collisions)
+    scoped_submission_id = (
+        f"u{current_user.id}:{payload.client_submission_id.strip()}"
+        if payload.client_submission_id and payload.client_submission_id.strip()
+        else None
+    )
+    if scoped_submission_id:
         existing = (
             db.query(QuizAttempt)
-            .filter(QuizAttempt.client_submission_id == payload.client_submission_id)
+            .filter(
+                QuizAttempt.user_id == current_user.id,
+                QuizAttempt.client_submission_id == scoped_submission_id,
+            )
             .first()
         )
         if existing:
@@ -261,7 +269,7 @@ def submit_quiz(
     attempt = QuizAttempt(
         user_id=current_user.id,
         quiz_id=quiz.id,
-        client_submission_id=payload.client_submission_id,
+        client_submission_id=scoped_submission_id,
         score=score,
         total_questions=len(questions),
         correct_count=correct_count,

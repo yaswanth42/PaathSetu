@@ -24,6 +24,9 @@ backend/data/vector_index/*
 frontend/node_modules/
 frontend/dist/
 frontend/dev-dist/
+frontend/test-results/
+frontend/playwright-report/
+frontend/.playwright/
 *.tsbuildinfo
 
 # Environment & secrets

@@ -107,7 +107,7 @@ export const MyLearningPage: React.FC = () => {
 
       {/* Subject & Chapter Selectors */}
       <div className="grid sm:grid-cols-2 gap-4">
-        <Card className="p-4">
+        <Card className="p-4 min-w-0">
           <label className="block text-xs font-medium text-slate-500 mb-1">Subject</label>
           <select
             value={selectedSubjectId}
@@ -121,7 +121,7 @@ export const MyLearningPage: React.FC = () => {
             ))}
           </select>
         </Card>
-        <Card className="p-4">
+        <Card className="p-4 min-w-0">
           <label className="block text-xs font-medium text-slate-500 mb-1">Chapter</label>
           <select
             value={selectedChapterId}
@@ -194,7 +194,7 @@ export const MyLearningPage: React.FC = () => {
 
       {/* Documents List */}
       <div className="grid lg:grid-cols-5 gap-6">
-        <Card className="p-5 lg:col-span-2 space-y-3">
+        <Card className="p-5 lg:col-span-2 space-y-3 min-w-0 overflow-hidden">
           <h2 className="text-base font-bold text-slate-900">Uploaded Documents</h2>
           {documents.length === 0 ? (
             <p className="text-xs text-slate-500 py-4">No PDF documents in this chapter yet.</p>
@@ -239,7 +239,7 @@ export const MyLearningPage: React.FC = () => {
         </Card>
 
         {/* Extracted Pages Preview */}
-        <Card className="p-5 lg:col-span-3 space-y-4">
+        <Card className="p-5 lg:col-span-3 space-y-4 min-w-0 overflow-hidden">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-bold text-slate-900">Extracted Pages</h2>
             <Link to={`/learn?chapterId=${selectedChapterId}`} className="text-xs font-semibold text-indigo-600 hover:underline flex items-center gap-1">

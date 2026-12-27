@@ -11,7 +11,6 @@ export const LoginPage: React.FC = () => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('student@paathasetu.demo');
   const [password, setPassword] = useState('DemoStudent@2026');
-  const [role, setRole] = useState<'student' | 'teacher'>('student');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -27,7 +26,7 @@ export const LoginPage: React.FC = () => {
               name,
               email,
               password,
-              role,
+              role: 'student',
               preferred_language: 'te',
               education_level: 'First-Year B.Tech / Polytechnic',
               preferred_subject: 'Engineering Physics',
@@ -170,16 +169,8 @@ export const LoginPage: React.FC = () => {
             </div>
 
             {mode === 'register' && (
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Account Role</label>
-                <select
-                  value={role}
-                  onChange={(e) => setRole(e.target.value as 'student' | 'teacher')}
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white"
-                >
-                  <option value="student">Student</option>
-                  <option value="teacher">Teacher / Faculty</option>
-                </select>
+              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs text-slate-600">
+                New registrations are created as <strong>Student</strong> accounts. Faculty accounts are provisioned by your institution (use <strong>Demo Teacher</strong> below to preview faculty tools).
               </div>
             )}
 

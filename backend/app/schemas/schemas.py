@@ -1,10 +1,11 @@
 """Pydantic request and response schemas."""
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 # ---------- Auth ----------
@@ -22,6 +23,14 @@ class RegisterRequest(BaseModel):
     education_level: str = Field(default="First-Year B.Tech / Polytechnic")
     preferred_subject: str = Field(default="Engineering Physics")
     learning_preference: str = Field(default="both", pattern="^(text|audio|both)$")
+
+    @field_validator("email")
+    @classmethod
+    def validate_email_format(cls, v: str) -> str:
+        cleaned = v.strip().lower()
+        if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", cleaned):
+            raise ValueError("Please provide a valid email address.")
+        return cleaned
 
 
 class PreferencesUpdateRequest(BaseModel):

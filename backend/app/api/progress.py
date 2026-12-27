@@ -213,25 +213,29 @@ def record_download(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    lesson = db.query(Lesson).filter(Lesson.id == payload.lesson_id).first()
+    if not lesson:
+        raise HTTPException(status_code=404, detail="Lesson not found.")
     existing = (
         db.query(DownloadedLessonMetadata)
         .filter(
             DownloadedLessonMetadata.user_id == current_user.id,
-            DownloadedLessonMetadata.lesson_id == payload.lesson_id,
+            DownloadedLessonMetadata.lesson_id == lesson.id,
         )
         .first()
     )
     if existing:
         existing.pack_size_kb = payload.pack_size_kb
+        existing.chapter_id = lesson.chapter_id
         existing.downloaded_at = datetime.now(timezone.utc)
     else:
         db.add(
             DownloadedLessonMetadata(
                 user_id=current_user.id,
-                lesson_id=payload.lesson_id,
-                chapter_id=payload.chapter_id,
+                lesson_id=lesson.id,
+                chapter_id=lesson.chapter_id,
                 pack_size_kb=payload.pack_size_kb,
             )
         )
     db.commit()
-    return {"lesson_id": payload.lesson_id, "saved": True}
+    return {"lesson_id": lesson.id, "saved": True}
