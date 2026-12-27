@@ -1,0 +1,200 @@
+{
+  "summary": {
+    "corpus_scope": "1 sample chapter PDF (4 pages: sample_data/engineering_physics_waves_demo.pdf)",
+    "baseline_citations_checked": 56,
+    "baseline_citations_verified_in_pdf": 56,
+    "baseline_citation_verification_pct": 100.0,
+    "edge_cases_total": 10,
+    "edge_cases_within_expected_behavior": 10,
+    "edge_citations_checked": 20,
+    "edge_citations_verified_in_pdf": 20,
+    "boundary_oos_rejected": "2/2",
+    "partial_or_ambiguous_flagged_count": 3,
+    "partial_or_ambiguous_total": 8,
+    "honesty_note": "Measured locally with TF-IDF retriever on ONE 4-page demo PDF. Edge-case scores highlight real limitations (e.g., TF-IDF cannot distinguish sub-concepts like FM bandwidth or RLC equations from general keywords like 'frequency'/'resonance')."
+  },
+  "baseline_citation_failures": [],
+  "edge_case_results": [
+    {
+      "id": "E01",
+      "category": "ambiguous",
+      "language": "en",
+      "question": "Explain speed.",
+      "evidence_status": "supported",
+      "score": 0.3471,
+      "flagged_for_teacher": false,
+      "expected_pages": [
+        1,
+        2,
+        4
+      ],
+      "retrieved_pages": [
+        4,
+        1
+      ],
+      "status_allowed": true,
+      "note": "Broad one-word term appears across EM speed (p.1), wave velocity (p.2), and Doppler sound speed (p.4)."
+    },
+    {
+      "id": "E02",
+      "category": "ambiguous",
+      "language": "en",
+      "question": "Tell me about waves.",
+      "evidence_status": "supported",
+      "score": 0.4825,
+      "flagged_for_teacher": false,
+      "expected_pages": [
+        1,
+        2,
+        3
+      ],
+      "retrieved_pages": [
+        1,
+        1,
+        3
+      ],
+      "status_allowed": true,
+      "note": "Underspecified query spanning multiple sections; top citation should still be a verified chapter page."
+    },
+    {
+      "id": "E03",
+      "category": "ambiguous",
+      "language": "te",
+      "question": "వేగం గురించి చెప్పండి.",
+      "evidence_status": "partial",
+      "score": 0.2783,
+      "flagged_for_teacher": true,
+      "expected_pages": [
+        1,
+        2,
+        4
+      ],
+      "retrieved_pages": [
+        4,
+        2,
+        1
+      ],
+      "status_allowed": true,
+      "note": "Ambiguous Telugu query (could mean wave velocity v=fλ or speed of light c)."
+    },
+    {
+      "id": "E04",
+      "category": "ambiguous",
+      "language": "en",
+      "question": "What does f mean here?",
+      "evidence_status": "not_found",
+      "score": 0.1692,
+      "flagged_for_teacher": true,
+      "expected_pages": [
+        2,
+        4
+      ],
+      "retrieved_pages": [
+        1,
+        2
+      ],
+      "status_allowed": true,
+      "note": "Single-letter symbol query after stopword filtering; should NOT confidently invent an unsupported explanation."
+    },
+    {
+      "id": "E05",
+      "category": "partial_support",
+      "language": "en",
+      "question": "Does the Doppler effect apply to redshift of distant galaxies and Hubble's law?",
+      "evidence_status": "supported",
+      "score": 0.382,
+      "flagged_for_teacher": false,
+      "expected_pages": [
+        4
+      ],
+      "retrieved_pages": [
+        4,
+        4,
+        4
+      ],
+      "status_allowed": true,
+      "note": "Doppler effect is on p.4; Hubble's law is NOT derived in the 4-page demo PDF — must stay conservative and flag if partial."
+    },
+    {
+      "id": "E06",
+      "category": "partial_support",
+      "language": "en",
+      "question": "How is resonance used in MRI scanners and RLC electrical circuits?",
+      "evidence_status": "not_found",
+      "score": 0.1649,
+      "flagged_for_teacher": true,
+      "expected_pages": [
+        3
+      ],
+      "retrieved_pages": [
+        3
+      ],
+      "status_allowed": true,
+      "note": "Mechanical resonance definition is on p.3, while MRI/RLC circuit equations are outside this chapter."
+    },
+    {
+      "id": "E07",
+      "category": "partial_support",
+      "language": "te",
+      "question": "అనునాదం (Resonance) మరియు RLC సర్క్యూట్లలో దాని సమీకరణం ఏమిటి?",
+      "evidence_status": "supported",
+      "score": 0.563,
+      "flagged_for_teacher": false,
+      "expected_pages": [
+        3
+      ],
+      "retrieved_pages": [
+        3,
+        3,
+        2
+      ],
+      "status_allowed": true,
+      "note": "Bilingual partial-support query mixing in-syllabus concept (Resonance) with out-of-chapter detail (RLC equation)."
+    },
+    {
+      "id": "E08",
+      "category": "partial_support",
+      "language": "en",
+      "question": "Explain frequency modulation (FM radio) bandwidth using wave velocity.",
+      "evidence_status": "supported",
+      "score": 0.4189,
+      "flagged_for_teacher": false,
+      "expected_pages": [
+        2
+      ],
+      "retrieved_pages": [
+        2,
+        4,
+        2
+      ],
+      "status_allowed": true,
+      "note": "Frequency and wave velocity are on p.2, but FM radio modulation bandwidth is not covered."
+    },
+    {
+      "id": "E09",
+      "category": "out_of_syllabus_boundary",
+      "language": "en",
+      "question": "State Snell's law and calculate refractive index of glass.",
+      "evidence_status": "not_found",
+      "score": 0.0,
+      "flagged_for_teacher": true,
+      "expected_pages": [],
+      "retrieved_pages": [],
+      "status_allowed": true,
+      "note": "Related physics domain (Optics) NOT in the Waves demo chapter — must reject without citing Waves pages."
+    },
+    {
+      "id": "E10",
+      "category": "out_of_syllabus_boundary",
+      "language": "te",
+      "question": "సెమీకండక్టర్లలో క్వాంటం టన్నెలింగ్ ఎలా పనిచేస్తుంది?",
+      "evidence_status": "not_found",
+      "score": 0.0,
+      "flagged_for_teacher": true,
+      "expected_pages": [],
+      "retrieved_pages": [],
+      "status_allowed": true,
+      "note": "Telugu out-of-syllabus physics query — must refuse and flag for teacher review."
+    }
+  ]
+}

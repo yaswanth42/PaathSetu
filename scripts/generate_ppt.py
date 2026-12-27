@@ -84,6 +84,8 @@ def add_card(slide, left, top, width, height, title: str, bullets: list[str], fi
     for b in bullets:
         bp = tf.add_paragraph()
         bp.text = f"•  {b}"
+        if any("\u0C00" <= ch <= "\u0C7F" for ch in b):
+            bp.font.name = "Nirmala UI"
         bp.font.size = Pt(13)
         bp.font.color.rgb = SLATE_700
         bp.space_after = Pt(6)
@@ -137,6 +139,7 @@ def build_deck(output_path: Path):
 
     p1 = tf.add_paragraph()
     p1.text = "PaathaSetu (పాఠసేతు)"
+    p1.font.name = "Nirmala UI"
     p1.font.size = Pt(52)
     p1.font.bold = True
     p1.font.color.rgb = WHITE
@@ -310,8 +313,8 @@ def build_deck(output_path: Path):
         "Tailwind CSS (Indigo + Teal)",
         "React Router & Lucide Icons",
         "Noto Sans Telugu typography",
-        "Service Worker + IndexedDB",
-        "292 kB JS (84 kB gzipped!)",
+        "SW v2 + IndexedDB (Verified)",
+        "298 kB JS (85 kB gzipped)",
     ], accent=INDIGO)
     add_card(s8, 4.75, 1.7, 3.8, 4.9, "Backend (REST API)", [
         "Python 3.13 + FastAPI",
@@ -349,28 +352,53 @@ def build_deck(output_path: Path):
         "Privacy by default: voice audio is NOT retained or stored.",
     ], accent=INDIGO)
 
-    # ---------- SLIDE 10: PROTOTYPE SCREENSHOTS / DEMO FLOW ----------
+    # ---------- SLIDE 10: WORKING PROTOTYPE SCREENSHOTS ----------
     s10 = prs.slides.add_slide(blank)
     set_bg(s10, BG_LIGHT)
-    add_header(s10, "09 · Working Prototype", "Live 3–5 Minute Demonstration Flow (Zero Paid APIs)", 10)
-    add_card(s10, 0.7, 1.7, 5.8, 2.35, "Measured 24-Q RAG Eval (Local TF-IDF / DEMO)", [
-        "Retrieval Hit@1: 95.0% (19/20)  |  Hit@3: 100.0% (20/20)",
-        "Source Keyword Faithfulness: 100.0% (20/20)",
-        "Formula Preservation: 100.0% (7/7)",
-        "Out-of-Syllabus Rejection (EN + TE): 100.0% (4/4)",
-    ], fill_color=TEAL_SOFT, border_color=TEAL, accent=TEAL)
-    add_card(s10, 6.8, 1.7, 5.8, 2.35, "Honest Quality Audit & Verification", [
-        "10/10 backend pytest tests passing (RBAC, PDF, Sync, RAG).",
-        "Security headers, scrypt hashing, MAX_PDF_PAGES=120 guard.",
-        "Single Hit@3 error documented transparently (Q03: amplitude).",
-        "NOT claimed as human pilot scores or live LLM grading.",
-    ], fill_color=INDIGO_SOFT, border_color=INDIGO, accent=INDIGO)
-    add_card(s10, 0.7, 4.35, 11.9, 2.3, "Complete 3–5 Min Live Demonstration Flow", [
-        "1. Dashboard (live KPIs)  →  2. Learn Mode (English + Telugu + Audio + 'Explain More Simply')",
-        "3. AI Tutor (Telugu query → Verified Page Citation; OOS query → Refused & Flagged for Teacher)",
-        "4. Exam Ready (English notes, SI units, Download/Print, Quiz with Telugu Misconception Feedback)",
-        "5. Offline PWA (Save Pack → Offline Refresh → Reopen Lesson)  →  6. Teacher Workspace (Approve & Resolve)",
-    ], accent=SLATE_900)
+    add_header(s10, "09 · Working Prototype", "Live Application Screenshots (Captured from Production Build)", 10)
+
+    shot_dir = Path(__file__).resolve().parents[1] / "docs" / "screenshots"
+    tiles = [
+        (0.65, 1.48, "01_dashboard.png", "Student Dashboard — Live KPIs & DEMO Badge"),
+        (6.78, 1.48, "05_offline_learn.png", "Learn Mode (Offline Mode) — English + Telugu Side-by-Side"),
+        (0.65, 4.02, "03_ai_tutor.png", "AI Tutor (RAG) — Source Refusal & Supported Grounded Cards"),
+        (6.78, 4.02, "04_exam_ready.png", "Exam Ready — Approved vs Pending Review Badges"),
+    ]
+    for tx, ty, fname, caption in tiles:
+        img_path = shot_dir / fname
+        frame = s10.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(tx), Inches(ty), Inches(5.9), Inches(2.42))
+        frame.fill.solid()
+        frame.fill.fore_color.rgb = WHITE
+        frame.line.color.rgb = RGBColor(0xCB, 0xD5, 0xE1)
+        frame.line.width = Pt(1.0)
+        frame.adjustments[0] = 0.03
+        if img_path.exists():
+            pic = s10.shapes.add_picture(str(img_path), Inches(tx + 0.08), Inches(ty + 0.06), height=Inches(2.04))
+            pic.left = int(Inches(tx) + (Inches(5.9) - pic.width) / 2)
+        cap = s10.shapes.add_textbox(Inches(tx + 0.14), Inches(ty + 2.11), Inches(5.6), Inches(0.28))
+        cp = cap.text_frame.paragraphs[0]
+        cp.alignment = PP_ALIGN.CENTER
+        cp.text = caption
+        cp.font.size = Pt(9.5)
+        cp.font.bold = True
+        cp.font.color.rgb = SLATE_700
+
+    strip = s10.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.65), Inches(6.52), Inches(12.03), Inches(0.42))
+    strip.fill.solid()
+    strip.fill.fore_color.rgb = INDIGO_SOFT
+    strip.line.color.rgb = INDIGO
+    strip.line.width = Pt(0.8)
+    strip.adjustments[0] = 0.15
+    stf = strip.text_frame
+    sp = stf.paragraphs[0]
+    sp.alignment = PP_ALIGN.CENTER
+    sp.text = (
+        "Verified: 11/11 pytest PASS  |  PWA SW v2 + Offline Refresh + Browser Restart IndexedDB PASS  |  "
+        "4-p DEMO PDF RAG: 95% Hit@1, 100% Hit@3, 56/56 Verbatim Citations (Not Human-Pilot Scores)"
+    )
+    sp.font.size = Pt(9.8)
+    sp.font.bold = True
+    sp.font.color.rgb = INDIGO_DARK
 
     # ---------- SLIDE 11: PILOT PLAN & METRICS ----------
     s11 = prs.slides.add_slide(blank)
@@ -412,8 +440,8 @@ def build_deck(output_path: Path):
     p1.space_after = Pt(24)
 
     roadmap = [
-        "Working MVP Complete: FastAPI + React PWA + PyMuPDF + Source-Grounded RAG + IndexedDB + Teacher Workspace (10/10 backend tests passing).",
-        "Near-Term: Connect hosted IndicTrans2 & Telugu-capable OCR (Tesseract eng+tel) with faculty pilot data.",
+        "Working MVP Complete: FastAPI + React PWA + PyMuPDF + Source-Grounded RAG + IndexedDB + Teacher Workspace (11/11 backend tests passing; real offline restart verified).",
+        "Near-Term: Complete 18-item faculty Telugu review, connect IndicTrans2 & Tesseract OCR (eng+tel), run 20–30 student pilot.",
         "Mid-Term: Expand to Mathematics, Electronics & Mechanical subjects across AP/Telangana colleges.",
         "Long-Term: Support additional Indian regional languages (Tamil, Hindi, Kannada, Marathi) using the same modular provider architecture.",
     ]

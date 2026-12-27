@@ -15,8 +15,20 @@ from app.database.session import Base, SessionLocal, engine
 logger = logging.getLogger(__name__)
 settings = get_settings()
 
-if settings.ENVIRONMENT.lower() == "production" and "change-in-production" in settings.SECRET_KEY:
-    logger.warning("SECURITY WARNING: Default SECRET_KEY detected in production environment! Set SECRET_KEY in .env.")
+def validate_runtime_security(cfg) -> None:
+    """Fail fast in production if insecure default SECRET_KEY or wildcard CORS is configured."""
+    if cfg.ENVIRONMENT.lower() == "production":
+        if "change-in-production" in cfg.SECRET_KEY or len(cfg.SECRET_KEY) < 24:
+            raise RuntimeError(
+                "SECURITY ERROR: Production requires a strong SECRET_KEY (>= 24 chars) set in .env."
+            )
+        if "*" in cfg.cors_origin_list:
+            raise RuntimeError(
+                "SECURITY ERROR: Wildcard CORS_ORIGINS='*' cannot be used with credentials in production."
+            )
+
+
+validate_runtime_security(settings)
 
 
 @asynccontextmanager

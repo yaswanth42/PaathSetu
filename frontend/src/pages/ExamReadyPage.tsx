@@ -214,7 +214,11 @@ export const ExamReadyPage: React.FC = () => {
                   <Card key={idx} className="p-5 space-y-2 border-l-4 border-l-teal-600">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="font-bold text-base text-slate-900">{def.term}</h3>
-                      {def.teacher_approved && <Badge variant="emerald">Approved Glossary</Badge>}
+                      {def.teacher_approved ? (
+                        <Badge variant="emerald">Approved Glossary</Badge>
+                      ) : (
+                        <Badge variant="amber">Pending Review</Badge>
+                      )}
                     </div>
                     <p className="text-sm text-slate-800">
                       <strong className="text-xs uppercase text-slate-500 mr-1.5">English Definition:</strong>

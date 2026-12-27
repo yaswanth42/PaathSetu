@@ -27,12 +27,14 @@ from app.database.seed import (
     DEMO_TEACHER_PASSWORD,
 )
 from app.main import app
+from app.database.session import engine
 
 
 @pytest.fixture(scope="module")
 def client():
     with TestClient(app) as c:
         yield c
+    engine.dispose()
     db_file = Path(__file__).resolve().parent / "test_paathasetu.db"
     if db_file.exists():
         try:
@@ -308,3 +310,37 @@ def test_teacher_workspace_rbac_glossary_and_flagged_resolution(client: TestClie
     )
     assert res.status_code == 200
     assert res.json()["resolved"] is True
+
+
+def test_production_security_validation():
+    from types import SimpleNamespace
+    from app.main import validate_runtime_security
+
+    # Insecure default SECRET_KEY in production must raise
+    with pytest.raises(RuntimeError):
+        validate_runtime_security(
+            SimpleNamespace(
+                ENVIRONMENT="production",
+                SECRET_KEY="paathasetu-dev-secret-change-in-production",
+                cors_origin_list=["https://paathasetu.example"],
+            )
+        )
+
+    # Wildcard CORS in production must raise
+    with pytest.raises(RuntimeError):
+        validate_runtime_security(
+            SimpleNamespace(
+                ENVIRONMENT="production",
+                SECRET_KEY="a" * 32,
+                cors_origin_list=["*"],
+            )
+        )
+
+    # Strong secret + explicit origins in production passes
+    validate_runtime_security(
+        SimpleNamespace(
+            ENVIRONMENT="production",
+            SECRET_KEY="s" * 32,
+            cors_origin_list=["https://paathasetu.example"],
+        )
+    )
