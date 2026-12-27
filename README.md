@@ -68,12 +68,11 @@ GHCI ProtoType/
 ├── docs/
 │   ├── PaathaSetu_GHCI_2027_Round2.pptx
 │   ├── DEMO_VIDEO_SCRIPT_AND_STORYBOARD.md
-│   ├── AUDIT_REPORT.md
-│   ├── RAG_EVALUATION_REPORT.md / .json
-│   ├── RAG_EVALUATION_EXTENDED_REPORT.md / .json
+│   ├── RAG_EVALUATION_REPORT.md
+│   ├── RAG_EVALUATION_EXTENDED_REPORT.md
 │   ├── TELUGU_FACULTY_REVIEW_CHECKLIST.md
-│   ├── FINAL_ROUND2_VALIDATION_REPORT.md
-│   ├── screenshots/            # Real captured production UI screenshots
+│   ├── screenshots/            # 4 live screenshots embedded in PPT Slide 10
+│   ├── qa_screenshots/         # 8 Playwright E2E evidence screenshots
 │   └── ARCHITECTURE.md
 ├── scripts/                    # start_*.ps1, generate_ppt.py, evaluate_rag*.py
 ├── .env.example
@@ -182,11 +181,10 @@ npx vite preview --port 4173 --strictPort
 ## 9. Round 2 Deliverables
 
 - **Presentation (12 slides with live screenshots):** [`docs/PaathaSetu_GHCI_2027_Round2.pptx`](docs/PaathaSetu_GHCI_2027_Round2.pptx)
-- **Final Validation Report:** [`docs/FINAL_ROUND2_VALIDATION_REPORT.md`](docs/FINAL_ROUND2_VALIDATION_REPORT.md)
+- **Final QA Summary & E2E Reports:** [`FINAL_QA_SUMMARY.md`](FINAL_QA_SUMMARY.md) · [`E2E_TEST_REPORT.md`](E2E_TEST_REPORT.md) · [`BUGS_AND_FIXES.md`](BUGS_AND_FIXES.md) · [`TEST_COVERAGE_MATRIX.md`](TEST_COVERAGE_MATRIX.md)
 - **Demo Video Script & Storyboard:** [`docs/DEMO_VIDEO_SCRIPT_AND_STORYBOARD.md`](docs/DEMO_VIDEO_SCRIPT_AND_STORYBOARD.md) *(MP4 screen recording pending manual capture)*
 - **RAG Baseline & Extended Reports:** [`docs/RAG_EVALUATION_REPORT.md`](docs/RAG_EVALUATION_REPORT.md) · [`docs/RAG_EVALUATION_EXTENDED_REPORT.md`](docs/RAG_EVALUATION_EXTENDED_REPORT.md)
 - **Telugu Faculty Review Checklist (Pending Human Review):** [`docs/TELUGU_FACULTY_REVIEW_CHECKLIST.md`](docs/TELUGU_FACULTY_REVIEW_CHECKLIST.md)
-- **Round 2 Audit Report:** [`docs/AUDIT_REPORT.md`](docs/AUDIT_REPORT.md)
 - **Architecture Notes:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 - **Sample Textbook PDF:** [`sample_data/engineering_physics_waves_demo.pdf`](sample_data/engineering_physics_waves_demo.pdf)
 
